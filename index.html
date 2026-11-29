@@ -79,6 +79,7 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 .grp{display:flex;gap:6px;flex:none}.grp+.grp{border-left:1px solid var(--line);padding-left:10px}
 .b{min-width:66px;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:4px 10px;border-radius:14px}
 .b span{font-size:12px;margin-top:5px;font-weight:600}
+.shoot{background:var(--laser);border-color:var(--laser);color:#fff;min-width:78px}
 .tabs{display:flex;gap:4px;padding:12px 16px 0;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mute)}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--laser);background:none}
@@ -92,7 +93,7 @@ header .pill{margin-left:auto}
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v7</small></h1>
+  <h1>Field Measure <small>v8</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
@@ -132,6 +133,7 @@ header .pill{margin-left:auto}
       <p class="note" id="opNote"></p>
     </div>
     <div class="bar" id="bar">
+      <div class="grp"><button id="shootBtn" class="b shoot" disabled aria-label="Take a measurement">◉<span>Shoot</span></button></div>
       <div class="grp"><button id="tl" class="b">↰<span>Left</span></button><button id="ts" class="b">↑<span>Straight</span></button><button id="tr" class="b">↱<span>Right</span></button></div>
       <div class="grp"><button id="palDoor" class="b pal" aria-label="Drag a door onto a wall">▭<span>Door</span></button><button id="palWin" class="b pal" aria-label="Drag a window onto a wall">▤<span>Window</span></button></div>
       <div class="grp"><button id="barClose" class="b">⬚<span>Close room</span></button><button id="undo" class="b">↶<span>Undo</span></button></div>
@@ -304,40 +306,66 @@ function wallsW(r){
 }
 function opSpan(w,o){const s=clamp(o.off,0,w.L),e=clamp(o.off+o.w,0,w.L);return{s,e}}
 // Everything drawable, in world inches. Used by the screen and by DXF export.
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+// All rooms' walls, with shared walls worked out. When a later room's inside face sits on an
+// earlier room's outside face, the earlier room owns that wall: the later room draws no band there,
+// openings are cut through both, and the later room's walls butt into the shared wall instead of mitring.
+function allWalls(){
+  const RW=P.rooms.map(r=>{const x=wallsW(r);x.r=r;x.S.forEach(w=>{w.cover=[];w.foreign=[];w.shared=false});return x});
+  for(let j=1;j<RW.length;j++)for(const b of RW[j].S)for(let i=0;i<j;i++)for(const a of RW[i].S){
+    if(a.L<1||b.L<1||a.t<=0||dot(a.u,b.u)>-0.999||dot(a.n,b.n)>-0.999)continue;
+    if(Math.abs(dot(sub(b.a,a.oa),a.n))>0.75)continue;
+    const pa=q=>dot(sub(q,a.a),a.u),pb=t=>dot(sub(add(a.a,a.u,t),b.a),b.u);
+    const lo=Math.max(Math.min(pa(b.a),pa(b.b)),Math.min(pa(a.A),0)),hi=Math.min(Math.max(pa(b.a),pa(b.b)),Math.max(pa(a.B),a.L));
+    if(hi-lo<1)continue;
+    const s0=clamp(Math.min(pb(lo),pb(hi)),0,b.L),s1=clamp(Math.max(pb(lo),pb(hi)),0,b.L);
+    b.cover.push({s:s0,e:s1,t:a.t});b.shared=a.shared=true;
+    for(const o of RW[j].r.ops)if(o.wall===b.sg.i){const{s,e}=opSpan(b,o),x=[pa(add(b.a,b.u,s)),pa(add(b.a,b.u,e))].sort((p,q)=>p-q);a.foreign.push({s:clamp(x[0],0,a.L),e:clamp(x[1],0,a.L)})}
+    for(const o of RW[i].r.ops)if(o.wall===a.sg.i){const{s,e}=opSpan(a,o),x=[pb(s),pb(e)].sort((p,q)=>p-q);b.foreign.push({s:clamp(x[0],0,b.L),e:clamp(x[1],0,b.L)})}
+  }
+  for(const X of RW){const S=X.S,m=S.length;S.forEach((w,k)=>{for(const c of w.cover){
+    const pv=X.g.closed?S[(k-1+m)%m]:S[k-1],nx=X.g.closed?S[(k+1)%m]:S[k+1];
+    if(c.s<=1&&pv&&pv!==w){pv.B=add(pv.b,pv.n,pv.t);pv.capB=false}
+    if(c.e>=w.L-1&&nx&&nx!==w){nx.A=nx.oa;nx.capA=false}
+  }})}
+  return RW;
+}
+// Everything drawable, in world inches. Used by the screen and by DXF export.
 function prims(){
   const out=[];
-  for(const r of P.rooms){
-    const{g,S}=wallsW(r);
+  for(const{r,g,S}of allWalls()){
     for(const w of S){
       if(w.L<1e-6)continue;
       const asm=w.sg.i<r.walls.length&&!!r.walls[w.sg.i].assumed,comp=!!w.sg.computed||asm,at=d=>add(w.a,w.u,d),ot=d=>add(at(d),w.n,w.t);
-      const ops=r.ops.filter(o=>o.wall===w.sg.i).map(o=>({o,...opSpan(w,o)})).filter(x=>x.e>x.s).sort((x,y)=>x.s-y.s);
-      const cuts=[];let t0=0;for(const x of ops){if(x.s>t0+1e-9)cuts.push([t0,x.s]);t0=Math.max(t0,x.e)}if(t0<w.L-1e-9)cuts.push([t0,w.L]);
+      const ops=r.ops.filter(o=>o.wall===w.sg.i).map(o=>({o,...opSpan(w,o)})).filter(x=>x.e>x.s);
+      const gaps=[...ops,...w.foreign,...w.cover].filter(x=>x.e>x.s).sort((x,y)=>x.s-y.s);
+      const cuts=[];let t0=0;for(const x of gaps){if(x.s>t0+.05)cuts.push([t0,x.s]);t0=Math.max(t0,x.e)}if(t0<w.L-.05)cuts.push([t0,w.L]);
       for(const[p,q]of cuts){
-        const i0=at(p),i1=at(q),o0=p<=1e-9?w.A:ot(p),o1=q>=w.L-1e-9?w.B:ot(q);
+        const i0=at(p),i1=at(q),o0=p<=.05?w.A:ot(p),o1=q>=w.L-.05?w.B:ot(q);
         if(w.t>0)out.push({t:'poly',pts:[i0,i1,o1,o0],r,sg:w.sg,comp});
         out.push({t:'line',L:'WALLS',a:i0,b:i1,r,sg:w.sg,comp,face:1});
         if(w.t>0){
           out.push({t:'line',L:'WALLS',a:o0,b:o1,r,sg:w.sg,comp,face:1});
-          if(p>1e-9||w.capA)out.push({t:'line',L:'WALLS',a:i0,b:o0,r,sg:w.sg,face:1});
-          if(q<w.L-1e-9||w.capB)out.push({t:'line',L:'WALLS',a:i1,b:o1,r,sg:w.sg,face:1});
+          if(p>.05||w.capA)out.push({t:'line',L:'WALLS',a:i0,b:o0,r,sg:w.sg,face:1});
+          if(q<w.L-.05||w.capB)out.push({t:'line',L:'WALLS',a:i1,b:o1,r,sg:w.sg,face:1});
         }
       }
       for(const{o,s,e}of ops){
-        const wd=e-s,L=o.type==='door'?'DOORS':'WINDOWS';
+        const wd=e-s,L=o.type==='door'?'DOORS':'WINDOWS',mid=(s+e)/2,cv=w.cover.find(c=>mid>=c.s&&mid<=c.e),te=cv?cv.t:w.t;
         if(o.type==='door'){
-          const hinge=o.flip?e:s,d=o.flip?[-w.u[0],-w.u[1]]:w.u,m=o.out?w.n:w.nIn,H=add(at(hinge),o.out?w.n:[0,0],o.out?w.t:0);
+          const hinge=o.flip?e:s,d=o.flip?[-w.u[0],-w.u[1]]:w.u,m=o.out?w.n:w.nIn,H=add(at(hinge),w.n,o.out?te:0);
           out.push({t:'line',L,a:H,b:add(H,m,wd),r,o});
           const an=Math.atan2(m[1],m[0])*180/Math.PI,ad=Math.atan2(d[1],d[0])*180/Math.PI,ccw=d[0]*m[1]-d[1]*m[0]>0;
           out.push({t:'arc',L,c:H,rad:wd,s:ccw?ad:an,e:ccw?an:ad,r,o});
-        }else if(w.t>0){
-          for(const k of[0,.5,1])out.push({t:'line',L,a:add(at(s),w.n,w.t*k),b:add(at(e),w.n,w.t*k),r,o});
+        }else if(te>0){
+          for(const k of[0,.5,1])out.push({t:'line',L,a:add(at(s),w.n,te*k),b:add(at(e),w.n,te*k),r,o});
         }else{
           for(const k of[-1.5,1.5])out.push({t:'line',L,a:add(at(s),w.n,k),b:add(at(e),w.n,k),r,o});
           for(const x of[s,e])out.push({t:'line',L,a:add(at(x),w.n,-1.5),b:add(at(x),w.n,1.5),r,o});
         }
       }
-      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.n,th:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),r,sg:w.sg});
+      // shared walls keep their dimension inside their own room, so the two rooms' numbers don't swap sides
+      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.shared?w.nIn:w.n,th:w.shared?0:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),r,sg:w.sg});
     }
     if(r.walls.length){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
@@ -347,6 +375,21 @@ function prims(){
     }
   }
   return out;
+}
+// While a room is dragged: find the wall of another room it should sit against, and the corner to line up with.
+function snapRoom(room){
+  const tol=18/V.s,mine=wallsW(room).S;let best=null;
+  for(const r of P.rooms){if(r===room)continue;for(const a of wallsW(r).S){if(a.L<1)continue;
+    for(const b of mine){
+      if(b.L<1||dot(a.u,b.u)>-0.99||dot(a.n,b.n)>-0.99)continue;
+      const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)continue;
+      const pa=q=>dot(sub(q,a.a),a.u),b0=Math.min(pa(b.a),pa(b.b)),b1=Math.max(pa(b.a),pa(b.b));
+      if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)continue;
+      let along=0,ad=tol;for(const k of[0,a.L,pa(a.A),pa(a.B)])for(const e of[b0,b1])if(Math.abs(k-e)<ad){ad=Math.abs(k-e);along=k-e}
+      const score=Math.abs(d)+(ad<tol?ad:tol*2);
+      if(!best||score<best.score)best={score,room:r,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
+    }}}
+  return best;
 }
 
 /* ---------- canvas ---------- */
@@ -391,7 +434,8 @@ function draw(){
       ctx.strokeStyle=selO?laser:mute;ctx.lineWidth=selO?1.5:1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
     }else if(q.t==='dim'){
       if(V.s<.5&&!selW)continue;
-      const m=sc(q.mid),off=q.th*V.s+20;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW);
+      ctx.font='700 13px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(q.txt).width;
+      const m=sc(q.mid),off=q.th*V.s+12+Math.abs(q.n[0])*(tw/2+4)+Math.abs(q.n[1])*10;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW);
     }else if(q.t==='text'){
       const p=sc(q.p);ctx.font=(q.small?'400 12px ':'600 14px ')+'-apple-system,Segoe UI,sans-serif';ctx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]);
     }
@@ -476,7 +520,7 @@ cv.addEventListener('pointerdown',e=>{
     if(ho){snap();selOp={room:ho.room,id:ho.op.id};gest={k:'op',op:ho.op,room:ho.room,last:[e.offsetX,e.offsetY],moved:0};draw();return}
     const room=moveMode?hitRoom(e.offsetX,e.offsetY):null;
     if(room){snap();P.active=room.id}
-    gest={k:room?'move':'pan',room,last:[e.offsetX,e.offsetY],moved:0};
+    gest={k:room?'move':'pan',room,raw:room?[room.x,room.y]:null,last:[e.offsetX,e.offsetY],moved:0};
   }else if(pts.size===2){const[a,b]=[...pts.values()];if(gest&&gest.k!=='pan'&&gest.moved<4)undo.pop();gest={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],moved:99}}
 });
 cv.addEventListener('pointermove',e=>{
@@ -487,7 +531,7 @@ cv.addEventListener('pointermove',e=>{
   }
   const dx=e.offsetX-gest.last[0],dy=e.offsetY-gest.last[1];gest.last=[e.offsetX,e.offsetY];gest.moved+=Math.abs(dx)+Math.abs(dy);
   if(gest.k==='op'){if(gest.moved>=4){const h=hitWall(e.offsetX,e.offsetY,60);if(h)gest.room=placeOp(gest.op,gest.room,h)}}
-  else if(gest.k==='move'){gest.room.x+=dx/V.s;gest.room.y-=dy/V.s}
+  else if(gest.k==='move'){gest.raw[0]+=dx/V.s;gest.raw[1]-=dy/V.s;gest.room.x=gest.raw[0];gest.room.y=gest.raw[1];const sn=snapRoom(gest.room);gest.snapTo=sn?sn.room:null;if(sn){gest.room.x+=sn.shift[0];gest.room.y+=sn.shift[1]}}
   else{V.ox+=dx;V.oy+=dy}
   draw();
 });
@@ -495,7 +539,7 @@ function endPtr(e){
   if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(!gest||pts.size)return;
   if(gest.k==='op'){if(gest.moved<4){undo.pop();const r=roomById(gest.room);sel={room:r.id,seg:gest.op.wall};P.active=r.id}aim='wall';save();renderAll()}
-  else if(gest.k==='move'){if(gest.moved<4)undo.pop();else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2}save();renderAll()}
+  else if(gest.k==='move'){if(gest.moved<4)undo.pop();else if(gest.snapTo)toast('Joined to '+gest.snapTo.name+': shared wall drawn once');else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2}save();renderAll()}
   else if(gest.k==='pan'&&gest.moved<8){
     const h=hitWall(e.offsetX,e.offsetY);
     selOp=null;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else sel=null;
@@ -575,14 +619,22 @@ function parsePacket(u){
 
 /* ---------- Bluetooth ---------- */
 let dev=null;const hooked=new WeakSet();
-function bt(state,text){$('bt').className='pill '+state;$('btText').textContent=text;$('connect').textContent=state==='on'?'Disconnect':'Connect laser'}
-const LOG=[];let pkts=0,used=0,hb=0;
+function bt(state,text){$('shootBtn').disabled=state!=='on';$('bt').className='pill '+state;$('btText').textContent=text;$('connect').textContent=state==='on'?'Disconnect':'Connect laser'}
+const LOG=[];let pkts=0,used=0,hb=0,laserOn=false;
+const MEAS=new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]);  // same as pressing the laser's button
+// Remote shot: first press turns the laser on (meter reports it), second press measures. The result arrives as a normal event.
+async function shoot(){const ch=window.__ch;if(!ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}
+  const b=$('shootBtn');b.disabled=true;
+  try{if(!laserOn){await send(ch,MEAS,'laser on');const t=Date.now();while(!laserOn&&Date.now()-t<1500)await new Promise(r=>setTimeout(r,50))}await send(ch,MEAS,'measure')}
+  finally{setTimeout(()=>{b.disabled=!(dev&&dev.gatt.connected)},500)}}
+
 const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
 function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`;if(dev&&dev.gatt.connected)$('btText').textContent=(dev.name||'Laser')+' · '+pkts+' packets'}
 function onPacket(ev){
   const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);pkts++;
   const v=parsePacket(u);if(isHeartbeat(u)){pkts--;hb++;$('diagSum').textContent=`Laser data: ${pkts} packets, ${used} used, ${hb} heartbeats`;return}
   log((ev.target.uuid||'').slice(4,8)+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
+  if(u.length>4&&u[0]===0xC0&&u[1]===0x55&&u[2]===0x10)laserOn=u[4]===1;  // status/result events carry the laser state
   if(v!=null){used++;reading(v,'laser')}
 }
 // The meter only acts on writes WITH response; it silently ignores write-without-response.
@@ -613,6 +665,7 @@ async function onDisc(){
   for(let i=0;i<5;i++){bt('busy','Reconnecting…');try{await attach();return}catch(e){await new Promise(r=>setTimeout(r,2000))}}
   bt('','Laser disconnected');
 }
+$('shootBtn').onclick=shoot;
 $('diagCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));toast('Log copied')}catch(e){toast('Copy blocked. Screenshot the log instead.')}};
 $('diagAlt').onclick=()=>{if(!window.__ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}send(window.__ch,new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]),'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
 $('connect').onclick=async()=>{
@@ -764,7 +817,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 
 if(!navigator.bluetooth)$('btNote').textContent='No Bluetooth in this browser. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';
 renderAll();requestAnimationFrame(()=>{resize();fit()});
-window.__fm={get P(){return P},reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},allWalls,prims,snapRoom,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
