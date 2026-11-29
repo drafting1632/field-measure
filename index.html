@@ -41,6 +41,7 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:8px max(12px,e
 .app-name{flex:none;font-size:16px;padding-left:12px;border-left:1px solid var(--ink);line-height:28px;white-space:nowrap}
 #pname{flex:1 1 120px;border-color:transparent;padding:0 6px;text-overflow:ellipsis}
 #pname:focus,#pname:hover{border-color:var(--ink)}
+#floorSel{flex:none;font-weight:700;max-width:170px}
 #connect{flex:none;display:inline-flex;align-items:center;gap:8px}
 #connect .dot{width:9px;height:9px;background:var(--g5)}
 #connect.primary .dot{display:none}
@@ -82,7 +83,8 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:8px max(12px,e
 .shoot:disabled{background:var(--paper);color:var(--g5)}
 .pal{touch-action:none}
 .pal.dragging{background:var(--blue);color:var(--on-blue)}
-@media(max-width:600px){.bar{left:8px;right:8px;transform:none;max-width:none}.b,.shoot{min-width:0;flex:1 1 0;padding:6px 2px}.b span{font-size:11px}.big{font-size:28px}.app-name{display:none}.mark{width:60px;height:24px}header{gap:8px}}
+@media(max-width:600px){.bar{left:8px;right:8px;transform:none;max-width:none}.b,.shoot{min-width:0;flex:1 1 0;padding:6px 2px}.b span{font-size:11px}.big{font-size:28px}.app-name{display:none}.mark{width:60px;height:24px}header{gap:8px;flex-wrap:wrap}#pname{order:9;flex:1 1 calc(100% - 64px)}#menuBtn{order:10}#connect{margin-left:auto;max-width:44vw;overflow:hidden}#btText{overflow:hidden;text-overflow:ellipsis}#floorSel{max-width:120px}}
+@media(max-width:430px){.b span{font-size:10px}}
 
 aside{position:fixed;top:0;right:0;bottom:0;width:min(390px,92vw);background:var(--paper);border-left:1px solid var(--ink);overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateX(105%);transition:transform .2s ease;z-index:8;padding-top:env(safe-area-inset-top);padding-bottom:max(16px,env(safe-area-inset-bottom))}
 aside.open{transform:none}
@@ -132,6 +134,7 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
 <symbol id="i-straight" viewBox="0 0 24 24"><path d="M12 21V4M7 9l5-5 5 5"/></symbol>
 <symbol id="i-door" viewBox="0 0 24 24"><path d="M2 20h4M18 20h4M6 20V8"/><path d="M6 8a12 12 0 0 1 12 12" stroke-dasharray="2.5 2.5"/></symbol>
 <symbol id="i-window" viewBox="0 0 24 24"><path d="M2 9h20M2 15h20M2 12h20M6 9v6M18 9v6"/></symbol>
+<symbol id="i-stair" viewBox="0 0 24 24"><path d="M3 20h4v-4h4v-4h4v-4h6"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 19V5h14v14"/><path d="M5 19h14" stroke-dasharray="3 2.5"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/></symbol>
@@ -142,6 +145,7 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   <svg class="mark" viewBox="0 0 240 96" role="img" aria-label="1632 Drafting"><path fill="currentColor" fill-rule="evenodd" d="M240.00 16.00 L240.00 0.00 L128.00 0.00 L128.00 16.00 Z M40.00 0.00 L32.00 0.00 L28.69 0.00 L16.00 12.69 L16.00 24.00 L21.66 29.66 L32.00 19.31 L32.00 64.00 L48.00 64.00 L48.00 0.00 Z M69.08 25.23 L68.72 25.70 L68.38 26.18 L68.04 26.67 L67.72 27.16 L67.41 27.66 L67.12 28.17 L66.83 28.69 L66.56 29.21 L66.30 29.74 L66.06 30.27 L65.83 30.82 L65.61 31.36 L65.40 31.91 L65.21 32.47 L65.03 33.03 L64.87 33.60 L64.72 34.17 L64.58 34.74 L64.46 35.32 L64.35 35.90 L64.26 36.48 L64.18 37.06 L64.12 37.65 L64.07 38.23 L64.03 38.82 L64.01 39.41 L64.00 40.00 L64.01 40.59 L64.03 41.18 L64.07 41.77 L64.12 42.35 L64.18 42.94 L64.26 43.52 L64.35 44.10 L64.46 44.68 L64.58 45.26 L64.72 45.83 L64.87 46.40 L65.03 46.97 L65.21 47.53 L65.40 48.09 L65.61 48.64 L65.83 49.18 L66.06 49.73 L66.30 50.26 L66.56 50.79 L66.83 51.31 L67.12 51.83 L67.41 52.34 L67.72 52.84 L68.04 53.33 L68.38 53.82 L68.72 54.30 L69.08 54.77 L69.45 55.23 L69.83 55.68 L70.22 56.12 L70.62 56.55 L71.03 56.97 L71.45 57.38 L71.88 57.78 L72.32 58.17 L72.77 58.55 L73.23 58.92 L73.70 59.28 L74.18 59.62 L74.67 59.96 L75.16 60.28 L75.66 60.59 L76.17 60.88 L76.69 61.17 L77.21 61.44 L77.74 61.70 L78.27 61.94 L78.82 62.17 L79.36 62.39 L79.91 62.60 L80.47 62.79 L81.03 62.97 L81.60 63.13 L82.17 63.28 L82.74 63.42 L83.32 63.54 L83.90 63.65 L84.48 63.74 L85.06 63.82 L85.65 63.88 L86.23 63.93 L86.82 63.97 L87.41 63.99 L88.00 64.00 L88.59 63.99 L89.18 63.97 L89.77 63.93 L90.35 63.88 L90.94 63.82 L91.52 63.74 L92.10 63.65 L92.68 63.54 L93.26 63.42 L93.83 63.28 L94.40 63.13 L94.97 62.97 L95.53 62.79 L96.09 62.60 L96.64 62.39 L97.18 62.17 L97.73 61.94 L98.26 61.70 L98.79 61.44 L99.31 61.17 L99.83 60.88 L100.34 60.59 L100.84 60.28 L101.33 59.96 L101.82 59.62 L102.30 59.28 L102.77 58.92 L103.23 58.55 L103.68 58.17 L104.12 57.78 L104.55 57.38 L104.97 56.97 L105.38 56.55 L105.78 56.12 L106.17 55.68 L106.55 55.23 L106.92 54.77 L107.28 54.30 L107.62 53.82 L107.96 53.33 L108.28 52.84 L108.59 52.34 L108.88 51.83 L109.17 51.31 L109.44 50.79 L109.70 50.26 L109.94 49.73 L110.17 49.18 L110.39 48.64 L110.60 48.09 L110.79 47.53 L110.97 46.97 L111.13 46.40 L111.28 45.83 L111.42 45.26 L111.54 44.68 L111.65 44.10 L111.74 43.52 L111.82 42.94 L111.88 42.35 L111.93 41.77 L111.97 41.18 L111.99 40.59 L112.00 40.00 L111.99 39.41 L111.97 38.82 L111.93 38.23 L111.88 37.65 L111.82 37.06 L111.74 36.48 L111.65 35.90 L111.54 35.32 L111.42 34.74 L111.28 34.17 L111.13 33.60 L110.97 33.03 L110.79 32.47 L110.60 31.91 L110.39 31.36 L110.17 30.82 L109.94 30.27 L109.70 29.74 L109.44 29.21 L109.17 28.69 L108.88 28.17 L108.59 27.66 L108.28 27.16 L107.96 26.67 L107.62 26.18 L107.28 25.70 L106.92 25.23 L106.55 24.77 L106.17 24.32 L105.78 23.88 L105.38 23.45 L104.97 23.03 L104.55 22.62 L104.12 22.22 L103.68 21.83 L103.23 21.45 L102.77 21.08 L102.30 20.72 L101.82 20.38 L101.33 20.04 L100.84 19.72 L100.34 19.41 L99.83 19.12 L99.31 18.83 L98.79 18.56 L98.34 18.34 L112.00 4.69 L112.00 0.00 L94.06 0.00 L71.03 23.03 L71.03 23.03 L70.62 23.45 L70.22 23.88 L69.83 24.32 L69.45 24.77 Z M95.81 41.75 L95.76 41.94 L95.71 42.13 L95.66 42.32 L95.60 42.51 L95.53 42.70 L95.46 42.88 L95.39 43.06 L95.31 43.24 L95.23 43.42 L95.15 43.60 L95.06 43.77 L94.96 43.94 L94.86 44.11 L94.76 44.28 L94.65 44.44 L94.54 44.61 L94.43 44.77 L94.31 44.92 L94.18 45.08 L94.06 45.23 L93.93 45.37 L93.79 45.52 L93.66 45.66 L93.52 45.79 L93.37 45.93 L93.23 46.06 L93.08 46.18 L92.92 46.31 L92.77 46.43 L92.61 46.54 L92.44 46.65 L92.28 46.76 L92.11 46.86 L91.94 46.96 L91.77 47.06 L91.60 47.15 L91.42 47.23 L91.24 47.31 L91.06 47.39 L90.88 47.46 L90.70 47.53 L90.51 47.60 L90.32 47.66 L90.13 47.71 L89.94 47.76 L89.75 47.81 L89.56 47.85 L89.37 47.88 L89.17 47.91 L88.98 47.94 L88.78 47.96 L88.59 47.98 L88.39 47.99 L88.20 48.00 L88.00 48.00 L87.80 48.00 L87.61 47.99 L87.41 47.98 L87.22 47.96 L87.02 47.94 L86.83 47.91 L86.63 47.88 L86.44 47.85 L86.25 47.81 L86.06 47.76 L85.87 47.71 L85.68 47.66 L85.49 47.60 L85.30 47.53 L85.12 47.46 L84.94 47.39 L84.76 47.31 L84.58 47.23 L84.40 47.15 L84.23 47.06 L84.06 46.96 L83.89 46.86 L83.72 46.76 L83.56 46.65 L83.39 46.54 L83.23 46.43 L83.08 46.31 L82.92 46.18 L82.77 46.06 L82.63 45.93 L82.48 45.79 L82.34 45.66 L82.21 45.52 L82.07 45.37 L81.94 45.23 L81.82 45.08 L81.69 44.92 L81.57 44.77 L81.46 44.61 L81.35 44.44 L81.24 44.28 L81.14 44.11 L81.04 43.94 L80.94 43.77 L80.85 43.60 L80.77 43.42 L80.69 43.24 L80.61 43.06 L80.54 42.88 L80.47 42.70 L80.40 42.51 L80.34 42.32 L80.29 42.13 L80.24 41.94 L80.19 41.75 L80.15 41.56 L80.12 41.37 L80.09 41.17 L80.06 40.98 L80.04 40.78 L80.02 40.59 L80.01 40.39 L80.00 40.20 L80.00 40.00 L80.00 39.80 L80.01 39.61 L80.02 39.41 L80.04 39.22 L80.06 39.02 L80.09 38.83 L80.12 38.63 L80.15 38.44 L80.19 38.25 L80.24 38.06 L80.29 37.87 L80.34 37.68 L80.40 37.49 L80.47 37.30 L80.54 37.12 L80.61 36.94 L80.69 36.76 L80.77 36.58 L80.85 36.40 L80.94 36.23 L81.04 36.06 L81.14 35.89 L81.24 35.72 L81.35 35.56 L81.46 35.39 L81.57 35.23 L81.69 35.08 L81.82 34.92 L81.94 34.77 L82.07 34.63 L82.21 34.48 L82.34 34.34 L82.48 34.21 L82.63 34.07 L82.77 33.94 L82.92 33.82 L83.08 33.69 L83.23 33.57 L83.39 33.46 L83.56 33.35 L83.72 33.24 L83.89 33.14 L84.06 33.04 L84.23 32.94 L84.40 32.85 L84.58 32.77 L84.76 32.69 L84.94 32.61 L85.12 32.54 L85.30 32.47 L85.49 32.40 L85.68 32.34 L85.87 32.29 L86.06 32.24 L86.25 32.19 L86.44 32.15 L86.63 32.12 L86.83 32.09 L87.02 32.06 L87.22 32.04 L87.41 32.02 L87.61 32.01 L87.80 32.00 L88.00 32.00 L88.20 32.00 L88.39 32.01 L88.59 32.02 L88.78 32.04 L88.98 32.06 L89.17 32.09 L89.37 32.12 L89.56 32.15 L89.75 32.19 L89.94 32.24 L90.13 32.29 L90.32 32.34 L90.51 32.40 L90.70 32.47 L90.88 32.54 L91.06 32.61 L91.24 32.69 L91.42 32.77 L91.60 32.85 L91.77 32.94 L91.94 33.04 L92.11 33.14 L92.28 33.24 L92.44 33.35 L92.61 33.46 L92.77 33.57 L92.92 33.69 L93.08 33.82 L93.23 33.94 L93.37 34.07 L93.52 34.21 L93.66 34.34 L93.79 34.48 L93.93 34.63 L94.06 34.77 L94.18 34.92 L94.31 35.08 L94.43 35.23 L94.54 35.39 L94.65 35.56 L94.76 35.72 L94.86 35.89 L94.96 36.06 L95.06 36.23 L95.15 36.40 L95.23 36.58 L95.31 36.76 L95.39 36.94 L95.46 37.12 L95.53 37.30 L95.60 37.49 L95.66 37.68 L95.71 37.87 L95.76 38.06 L95.81 38.25 L95.85 38.44 L95.88 38.63 L95.91 38.83 L95.94 39.02 L95.96 39.22 L95.98 39.41 L95.99 39.61 L96.00 39.80 L96.00 40.00 L96.00 40.20 L95.99 40.39 L95.98 40.59 L95.96 40.78 L95.94 40.98 L95.91 41.17 L95.88 41.37 L95.85 41.56 Z M154.11 68.11 L154.38 68.16 L154.65 68.23 L154.92 68.32 L155.18 68.41 L155.44 68.52 L155.69 68.64 L155.94 68.77 L156.18 68.91 L156.41 69.07 L156.64 69.23 L156.86 69.41 L157.06 69.59 L157.27 69.78 L157.46 69.99 L157.64 70.20 L157.81 70.42 L157.97 70.65 L158.12 70.88 L158.26 71.12 L158.39 71.37 L158.51 71.62 L158.61 71.88 L158.70 72.15 L158.78 72.41 L158.85 72.68 L158.91 72.96 L158.95 73.23 L158.98 73.51 L158.99 73.79 L159.00 74.07 L158.99 74.35 L158.96 74.63 L158.93 74.90 L158.88 75.18 L158.82 75.45 L158.75 75.72 L158.66 75.99 L158.56 76.25 L158.45 76.50 L158.33 76.75 L158.19 77.00 L158.05 77.24 L157.89 77.47 L157.73 77.69 L157.55 77.91 L157.36 78.12 L157.17 78.31 L156.96 78.50 L156.75 78.68 L156.53 78.85 L156.30 79.01 L156.06 79.16 L155.82 79.30 L155.57 79.42 L155.31 79.53 L155.05 79.64 L154.79 79.73 L154.52 79.80 L154.25 79.87 L153.97 79.92 L153.70 79.96 L153.42 79.98 L153.14 80.00 L152.86 80.00 L152.58 79.98 L152.30 79.96 L152.03 79.92 L151.75 79.87 L151.48 79.80 L151.21 79.73 L150.95 79.64 L150.69 79.53 L150.43 79.42 L150.18 79.30 L149.94 79.16 L149.70 79.01 L149.47 78.85 L149.25 78.68 L149.04 78.50 L148.83 78.31 L148.64 78.12 L148.45 77.91 L148.27 77.69 L148.11 77.47 L147.95 77.24 L147.71 76.84 L134.04 85.16 L134.48 85.88 L135.05 86.72 L135.66 87.55 L136.31 88.34 L137.00 89.10 L137.72 89.83 L138.47 90.52 L139.25 91.18 L140.07 91.80 L140.91 92.38 L141.78 92.93 L142.67 93.43 L143.59 93.89 L144.52 94.30 L145.47 94.68 L146.44 95.00 L147.43 95.29 L148.43 95.52 L149.43 95.71 L150.45 95.85 L151.47 95.95 L152.49 96.00 L153.51 96.00 L154.53 95.95 L155.55 95.85 L156.57 95.71 L157.57 95.52 L158.57 95.29 L159.56 95.00 L160.53 94.68 L161.48 94.30 L162.41 93.89 L163.33 93.43 L164.22 92.93 L165.09 92.38 L165.93 91.80 L166.75 91.18 L167.53 90.52 L168.28 89.83 L169.00 89.10 L169.69 88.34 L170.34 87.55 L170.95 86.72 L171.52 85.88 L172.05 85.00 L172.55 84.10 L172.99 83.18 L173.40 82.24 L173.76 81.28 L174.08 80.31 L174.35 79.32 L174.57 78.32 L174.75 77.32 L174.88 76.30 L174.96 75.28 L175.00 74.26 L174.99 73.23 L174.93 72.21 L174.82 71.19 L174.67 70.18 L174.47 69.18 L174.22 68.18 L173.93 67.20 L173.59 66.23 L173.20 65.29 L172.78 64.35 L172.31 63.45 L171.79 62.56 L171.24 61.70 L170.65 60.86 L170.02 60.05 L169.35 59.28 L168.65 58.53 L167.91 57.82 L167.16 57.16 L176.00 48.31 L176.00 32.00 L128.00 32.00 L128.00 48.00 L153.69 48.00 L134.12 67.56 L153.28 68.01 L153.56 68.03 L153.83 68.06 Z M210.19 52.52 L210.26 52.27 L210.33 52.04 L210.42 51.80 L210.52 51.57 L210.62 51.34 L210.74 51.12 L210.86 50.91 L210.99 50.69 L211.14 50.49 L211.29 50.29 L211.45 50.10 L211.61 49.91 L211.79 49.73 L211.97 49.56 L212.16 49.39 L212.35 49.24 L212.55 49.09 L212.76 48.95 L212.98 48.82 L213.19 48.70 L213.42 48.59 L213.65 48.48 L213.88 48.39 L214.11 48.31 L214.35 48.23 L214.59 48.17 L214.84 48.12 L215.08 48.07 L215.33 48.04 L215.58 48.02 L215.83 48.00 L216.08 48.00 L216.33 48.01 L216.58 48.03 L216.83 48.06 L217.08 48.10 L217.32 48.15 L217.56 48.21 L217.80 48.28 L218.04 48.36 L218.27 48.45 L218.50 48.55 L218.73 48.66 L218.95 48.78 L219.16 48.90 L219.37 49.04 L219.58 49.19 L219.77 49.34 L219.97 49.50 L220.15 49.67 L220.33 49.85 L220.50 50.03 L220.66 50.22 L220.81 50.42 L220.96 50.62 L221.09 50.83 L221.22 51.05 L221.34 51.27 L221.45 51.49 L221.55 51.72 L221.64 51.95 L221.72 52.19 L221.79 52.43 L221.85 52.67 L221.90 52.92 L221.94 53.17 L221.97 53.41 L221.99 53.66 L222.00 53.91 L222.00 54.16 L221.98 54.41 L221.96 54.66 L221.93 54.91 L221.89 55.16 L221.83 55.40 L221.77 55.64 L221.70 55.88 L221.61 56.12 L221.52 56.35 L221.42 56.58 L221.30 56.80 L221.25 56.90 L192.00 84.55 L192.00 96.00 L240.00 96.00 L240.00 80.00 L220.11 80.00 L233.62 67.23 L234.53 65.86 L235.01 65.07 L235.46 64.27 L235.87 63.45 L236.24 62.62 L236.59 61.77 L236.89 60.90 L237.16 60.02 L237.39 59.14 L237.59 58.24 L237.75 57.34 L237.87 56.43 L237.95 55.51 L237.99 54.60 L238.00 53.68 L237.97 52.76 L237.90 51.85 L237.79 50.94 L237.64 50.03 L237.46 49.13 L237.24 48.24 L236.98 47.36 L236.68 46.50 L236.35 45.64 L235.99 44.80 L235.58 43.97 L235.15 43.17 L234.68 42.38 L234.18 41.61 L233.65 40.86 L233.09 40.14 L232.49 39.44 L231.87 38.76 L231.22 38.11 L230.55 37.49 L229.85 36.90 L229.12 36.34 L228.37 35.81 L227.60 35.31 L226.82 34.84 L226.01 34.41 L225.18 34.01 L224.34 33.64 L223.48 33.31 L222.62 33.02 L221.74 32.76 L220.85 32.54 L219.95 32.36 L219.04 32.21 L218.13 32.10 L217.22 32.03 L216.30 32.00 L215.38 32.01 L214.47 32.05 L213.55 32.13 L212.64 32.26 L211.74 32.41 L210.84 32.61 L209.96 32.84 L209.08 33.12 L208.21 33.42 L207.36 33.76 L206.53 34.14 L205.71 34.55 L204.91 35.00 L204.12 35.48 L203.36 35.99 L202.62 36.53 L201.91 37.10 L201.21 37.71 L200.55 38.34 L199.91 38.99 L199.30 39.68 L198.72 40.39 L198.16 41.12 L197.64 41.87 L197.15 42.65 L196.70 43.45 L196.27 44.26 L195.88 45.09 L195.53 45.94 L195.21 46.80 L194.93 47.67 L194.68 48.55 L194.47 49.45 L194.30 50.35 L194.17 51.26 L194.07 52.17 L194.02 53.08 L194.00 53.92 L194.00 56.00 L210.00 56.00 L210.00 54.08 L210.01 53.75 L210.02 53.50 L210.05 53.25 L210.08 53.00 L210.13 52.76 Z M0.00 80.00 L0.00 96.00 L112.00 96.00 L112.00 80.00 Z"></path></svg>
   <b class="app-name">Field Measure</b>
   <input id="pname" aria-label="Project name" placeholder="Untitled project" autocomplete="off">
+  <select id="floorSel" aria-label="Floor"></select>
   <button id="connect" class="primary"><span class="dot"></span><span id="btText">Connect laser</span></button>
   <button id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer"><svg class="ic"><use href="#i-menu"/></svg></button>
 </header>
@@ -194,6 +198,15 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
         <div class="row" id="doorRow"><button id="flipH">Flip hinge side</button><button id="flipS">Swings in</button></div>
         <div class="row"><button class="danger" id="opDel">Delete</button></div>
       </div>
+      <div id="stairEdit">
+        <div class="row">
+          <button class="field" data-f="sw" id="f-sw"><span>Width</span><b id="swV">—</b></button>
+          <button class="field" data-f="sr" id="f-sr"><span>Length on the floor</span><b id="srV">—</b></button>
+        </div>
+        <div class="row"><label for="sRis" class="lab" style="width:76px">Risers</label><input id="sRis" type="number" inputmode="numeric" min="2" max="40" style="width:84px"><span class="note" id="sInfo" style="margin:0"></span></div>
+        <div class="row"><button id="sRot">Rotate 90°</button><button id="sGo" class="primary"></button></div>
+        <div class="row"><button class="danger" id="sDel">Delete stair</button></div>
+      </div>
       <p class="note" id="opNote"></p>
     </div>
     <div class="bar" id="bar">
@@ -201,6 +214,7 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
       <button id="turnBtn" class="b"><svg class="ic"><use href="#i-right"/></svg><span>Right</span></button>
       <button id="palDoor" class="b pal"><svg class="ic"><use href="#i-door"/></svg><span>Door</span></button>
       <button id="palWin" class="b pal"><svg class="ic"><use href="#i-window"/></svg><span>Window</span></button>
+      <button id="palStair" class="b pal"><svg class="ic"><use href="#i-stair"/></svg><span>Stairs</span></button>
       <button id="barClose" class="b"><svg class="ic"><use href="#i-close"/></svg><span>Close room</span></button>
       <button id="undo" class="b"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
     </div>
@@ -214,6 +228,13 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   </nav>
   <div id="tab-room">
     <section>
+      <h2>Floors</h2>
+      <ul class="walls" id="floors"></ul>
+      <div class="row"><button id="floorUp">+ Floor above</button><button id="floorDown">+ Floor below</button></div>
+      <p class="note">Switch floors with the list in the top bar. The floor below shows in light gray so you can line rooms up over it.</p>
+    </section>
+    <section>
+      <h2 id="roomsTitle">Rooms</h2>
       <div class="chips" id="rooms"></div>
       <div class="row"><button id="addRoom">+ New room</button></div>
       <p class="note">On the plan, tap a room's name to edit it. Drag the name to move the room.</p>
@@ -265,13 +286,14 @@ h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
       <div class="row"><button id="newProj" class="danger">Start a new project</button></div>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v13</div>
+  <div class="foot">1632 Drafting · Field Measure v14</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
   <div class="card">
     <h3 id="sheetT">Export for Revit</h3>
-    <p class="note">In Revit: Insert, Import CAD, units inches. Walls, doors, windows, dimensions and room names come in on separate layers.</p>
+    <p class="note">In Revit: Insert, Import CAD, units inches. Walls, doors, windows, stairs, dimensions and room names come in on separate layers.</p>
+    <p class="note" id="xNote"></p>
     <div class="row" style="margin-top:12px"><button id="xDxf" class="primary">Save DXF</button><button id="xCopy">Copy DXF</button></div>
     <div class="row"><button id="xCsv">Save wall list (CSV)</button><button id="xJson">Save project file</button></div>
     <div class="row"><label class="btn">Open project file<input type="file" id="xLoad" accept=".json,application/json" hidden></label><button id="xClose">Close</button></div>
@@ -317,15 +339,24 @@ function parseLen(s,allowZero){
 }
 
 /* ---------- state ---------- */
-function newRoom(name,x=0,y=0){return{id:uid(),name,x,y,rot:0,walls:[],ops:[],closed:null,ceil:null,thk:null}}  // thk null = project exterior thickness
-function newProject(){const p={name:'',denom:16,auto:90,extT:5.5,intT:4.5,rooms:[],active:null};return p}
+function newRoom(name,x=0,y=0){return{id:uid(),name,x,y,rot:0,walls:[],ops:[],closed:null,ceil:null,thk:null,floor:P.floor}}  // thk null = project exterior thickness
+function newProject(){return{name:'',denom:16,auto:90,extT:5.5,intT:4.5,floors:[{id:'f1',name:'Floor 1'}],floor:'f1',stairs:[],rooms:[],active:null}}
+// Floors are listed bottom to top. Every room belongs to one floor; a stair belongs to the floor it starts on.
+function rooms(fid){fid=fid||P.floor;return P.rooms.filter(r=>r.floor===fid)}
+function floorIdx(fid){return P.floors.findIndex(f=>f.id===(fid||P.floor))}
+function floorBelow(fid){const i=floorIdx(fid);return i>0?P.floors[i-1]:null}
+function floorAbove(fid){const i=floorIdx(fid);return i>=0&&i<P.floors.length-1?P.floors[i+1]:null}
+function floorName(fid){const f=P.floors.find(f=>f.id===(fid||P.floor));return f?f.name:''}
 let P=null;try{P=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 function fixup(){
   if(!P||!Array.isArray(P.rooms))P=newProject();
   if(P.extT==null)P.extT=P.thk??5.5;if(P.intT==null)P.intT=4.5;
-  if(!P.rooms.length){const r=newRoom('Room 1');P.rooms.push(r)}
-  for(const r of P.rooms){for(const o of r.ops){o.id=o.id||uid();o.w=o.w||36}}
-  if(!P.rooms.some(r=>r.id===P.active))P.active=P.rooms[0].id;
+  if(!Array.isArray(P.floors)||!P.floors.length)P.floors=[{id:'f1',name:'Floor 1'}];
+  if(!P.floors.some(f=>f.id===P.floor))P.floor=P.floors[0].id;
+  P.stairs=(Array.isArray(P.stairs)?P.stairs:[]).filter(s=>P.floors.some(f=>f.id===s.floor));
+  for(const r of P.rooms){if(!P.floors.some(f=>f.id===r.floor))r.floor=P.floors[0].id;for(const o of r.ops){o.id=o.id||uid();o.w=o.w||36}}
+  if(!rooms().length)P.rooms.push(newRoom('Room '+(P.rooms.length+1)));
+  if(!rooms().some(r=>r.id===P.active))P.active=rooms()[0].id;
 }
 fixup();
 let sel=null;            // selected wall {room, seg}
@@ -333,8 +364,9 @@ let selOp=null;          // selected opening {room, id}
 let pending=0;           // turn before next wall, degrees, + = right (first wall: start direction)
 let aim='wall';          // where the next shot goes: wall | off | w | ceil | thk
 let moveMode=false,roomCard=false,labelHits=[];
+let selSt=null;          // selected stair id
 const undo=[];
-const R=()=>P.rooms.find(r=>r.id===P.active)||P.rooms[0];
+const R=()=>P.rooms.find(r=>r.id===P.active)||rooms()[0];
 const roomById=id=>P.rooms.find(r=>r.id===id);
 const resetTurn=()=>{pending=R().walls.length?P.auto:0};
 resetTurn();
@@ -342,7 +374,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
 function snap(){undo.push(JSON.stringify(P));if(undo.length>150)undo.shift()}
 function act(fn){snap();fn();save();renderAll()}
 // After editing a closed room, go back to the room that is still being measured.
-function resume(){if(geom(R()).closed){const o=[...P.rooms].reverse().find(x=>!geom(x).closed);if(o){P.active=o.id;resetTurn()}}}
+function resume(){if(geom(R()).closed){const o=[...rooms()].reverse().find(x=>!geom(x).closed);if(o){P.active=o.id;resetTurn()}}}
 function getOp(){if(!selOp)return null;const r=roomById(selOp.room),op=r&&r.ops.find(o=>o.id===selOp.id);return op?{r,op}:null}
 
 /* ---------- geometry ---------- */
@@ -372,7 +404,7 @@ function inPoly(p,v){let inside=false;for(let i=0,j=v.length-1;i<v.length;j=i++)
 // A room drawn inside another (a closet in a bedroom): its centre lies inside a bigger closed room.
 function parentOf(r){
   const g=geom(r);if(!g.closed)return null;const v=wpoly(r),c=v.reduce((s,q)=>[s[0]+q[0]/v.length,s[1]+q[1]/v.length],[0,0]);
-  let best=null;for(const o of P.rooms){if(o===r)continue;const go=geom(o);if(!go.closed||go.area<=g.area)continue;if(inPoly(c,wpoly(o))&&(!best||go.area<geom(best).area))best=o}
+  let best=null;for(const o of rooms(r.floor)){if(o===r)continue;const go=geom(o);if(!go.closed||go.area<=g.area)continue;if(inPoly(c,wpoly(o))&&(!best||go.area<geom(best).area))best=o}
   return best;
 }
 function thkOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return t;if(w?w.int:r.calcInt)return P.intT;return r.thk??(parentOf(r)?P.intT:P.extT)}  // a room inside a room gets interior partitions
@@ -400,10 +432,10 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 // All rooms' walls, with shared walls worked out. When a later room's inside face sits on an
 // earlier room's outside face, the earlier room owns that wall: the later room draws no band there,
 // openings are cut through both, and the later room's walls butt into the shared wall instead of mitring.
-function allWalls(){
-  const RW=P.rooms.map(r=>{const x=wallsW(r);x.r=r;x.S.forEach(w=>{w.cover=[];w.foreign=[];w.shared=false});return x});
+function allWalls(fid){
+  const RS=rooms(fid),RW=RS.map(r=>{const x=wallsW(r);x.r=r;x.S.forEach(w=>{w.cover=[];w.foreign=[];w.shared=false});return x});
   // a closet's wall that sits on its parent room's inside face is the parent's wall: the closet draws nothing there
-  RW.forEach((Y,j)=>{const par=parentOf(Y.r);if(!par)return;const i=P.rooms.indexOf(par),X=RW[i];
+  RW.forEach((Y,j)=>{const par=parentOf(Y.r);if(!par)return;const i=RS.indexOf(par),X=RW[i];
     for(const b of Y.S)for(const a of X.S){
       if(a.L<1||b.L<1||dot(a.u,b.u)<0.999||Math.abs(dot(sub(b.a,a.a),a.n))>0.75)continue;
       const pa=q=>dot(sub(q,a.a),a.u),pb=t=>dot(sub(add(a.a,a.u,t),b.a),b.u);
@@ -437,9 +469,9 @@ function allWalls(){
   return RW;
 }
 // Everything drawable, in world inches. Used by the screen and by DXF export.
-function prims(){
-  const out=[];
-  const RWs=allWalls();
+function prims(fid){
+  fid=fid||P.floor;const out=[];
+  const RWs=allWalls(fid);
   for(const{r,g,S}of RWs){
     for(const w of S){
       if(w.L<1e-6)continue;
@@ -485,13 +517,65 @@ function prims(){
       if(r.ceil)out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:'Clg '+fmt(r.ceil),r,small:true});
     }
   }
+  for(const st of stairsOn(fid))stairPrims(st,fid,out);
   return out;
+}
+/* ---------- stairs ---------- */
+// A straight flight seen in plan: a rectangle (run x width) centred on x,y. It shows on its own floor (UP) and on the floor above (DN).
+function newStair(x,y){return{id:uid(),floor:P.floor,x,y,rot:0,w:36,run:130,risers:14}}
+function stW(s,[u,v]){const c=Math.cos(rad(s.rot)),n=Math.sin(rad(s.rot));return[s.x+u*c-v*n,s.y+u*n+v*c]}
+function stL(s,[x,y]){const c=Math.cos(rad(s.rot)),n=Math.sin(rad(s.rot)),dx=x-s.x,dy=y-s.y;return[dx*c+dy*n,-dx*n+dy*c]}
+function stairsOn(fid){fid=fid||P.floor;const b=floorBelow(fid);return P.stairs.filter(s=>s.floor===fid||b&&s.floor===b.id)}
+function getStair(){return selSt?stairsOn().find(s=>s.id===selSt)||null:null}
+function stairPrims(s,fid,out){
+  const up=s.floor===fid,h=s.run/2,k=s.w/2,n=Math.max(2,s.risers|0),td=s.run/(n-1),L='STAIRS';
+  const c=[[-h,-k],[h,-k],[h,k],[-h,k]].map(q=>stW(s,q));
+  for(let i=0;i<4;i++)out.push({t:'line',L,a:c[i],b:c[(i+1)%4],st:s});
+  for(let i=1;i<n-1;i++){const u=-h+td*i;out.push({t:'line',L,a:stW(s,[u,-k]),b:stW(s,[u,k]),st:s,thin:1})}
+  // walking line with an arrow: it points up the flight on the stair's own floor, down the flight on the floor above
+  const d=up?1:-1,e=Math.max(h-td/2,1),ah=Math.min(6,s.w/5),tip=stW(s,[d*e,0]),lab=Math.min(12,h/2);
+  out.push({t:'line',L,a:stW(s,[-d*Math.max(h-lab*2,0),0]),b:tip,st:s},{t:'line',L,a:tip,b:stW(s,[d*(e-ah),ah]),st:s},{t:'line',L,a:tip,b:stW(s,[d*(e-ah),-ah]),st:s});
+  out.push({t:'note',L,p:stW(s,[-d*(h-lab),0]),txt:up?'UP':'DN',st:s});  // the label sits at the end you start from
+}
+function hitStair(sx,sy){const p=ws([sx,sy]);for(const s of[...stairsOn()].reverse()){const[u,v]=stL(s,p);if(Math.abs(u)<=s.run/2+2&&Math.abs(v)<=s.w/2+2)return s}return null}
+// While a stair is dragged, its sides stick to the inside face of any wall they come close to.
+function snapStair(s){
+  const tol=14/V.s,c=Math.cos(rad(s.rot)),n=Math.sin(rad(s.rot)),ax=[[c,n],[-n,c]],half=[s.run/2,s.w/2],best=[null,null];
+  for(const r of rooms())for(const w of wallsW(r).S){if(w.L<1)continue;
+    for(let k=0;k<2;k++)for(const sg of[1,-1]){
+      const ns=[ax[k][0]*sg,ax[k][1]*sg];if(dot(ns,w.n)<0.99)continue;  // this side of the stair faces this wall
+      const d=dot(sub(add([s.x,s.y],ns,half[k]),w.a),w.n);if(Math.abs(d)>tol)continue;
+      const t=dot(sub([s.x,s.y],w.a),w.u);if(t<-half[1-k]-tol||t>w.L+half[1-k]+tol)continue;
+      if(!best[k]||Math.abs(d)<Math.abs(best[k].d))best[k]={d,n:w.n};
+    }}
+  for(const b of best)if(b){s.x-=b.d*b.n[0];s.y-=b.d*b.n[1]}
+  return!!(best[0]||best[1]);
+}
+// Change a stair's size or turn it while keeping the sides that touch a wall on that wall.
+function reshapeStair(s,fn){
+  const axes=()=>{const c=Math.cos(rad(s.rot)),n=Math.sin(rad(s.rot));return[[c,n],[-n,c],[-c,-n],[n,-c]]};  // the four side directions
+  const reach=d=>Math.abs(dot(d,axes()[0]))>.5?s.run/2:s.w/2;
+  const held=[];for(const d of axes()){const e=add([s.x,s.y],d,reach(d));for(const r of rooms())for(const w of wallsW(r).S)if(w.L>=1&&dot(d,w.n)>.99&&Math.abs(dot(sub(e,w.a),w.n))<.3){held.push({d,w});break}}
+  fn();
+  const done=[];for(const{d,w}of held){if(done.some(q=>Math.abs(dot(q,d))>.99))continue;done.push(d);const k=dot(sub(add([s.x,s.y],d,reach(d)),w.a),w.n);s.x-=k*w.n[0];s.y-=k*w.n[1]}
+}
+/* ---------- floors ---------- */
+function goFloor(fid){
+  P.floor=fid;let rs=rooms();
+  if(!rs.length){const nb=floorBelow(fid)||floorAbove(fid),ref=nb&&rooms(nb.id)[0],r=newRoom('Room '+(P.rooms.length+1),ref?ref.x:0,ref?ref.y:0);if(ref)r.rot=ref.rot;P.rooms.push(r);rs=[r]}  // start over the same corner as the next floor
+  const open=[...rs].reverse().find(x=>!geom(x).closed);P.active=(open||rs[rs.length-1]).id;
+  sel=null;selOp=null;selSt=null;roomCard=false;aim='wall';resetTurn();
+}
+function addFloor(dir){
+  const n=P.floors.filter(f=>/^Floor \d+$/.test(f.name)).length,nb=P.floors.filter(f=>/^Basement/.test(f.name)).length;
+  const f={id:uid(),name:dir>0?'Floor '+(n+1):nb?'Basement '+(nb+1):'Basement'};
+  if(dir>0)P.floors.push(f);else P.floors.unshift(f);goFloor(f.id);return f;
 }
 // While a room is dragged: find the wall of another room it should sit against, and the corner to line up with.
 function snapRoom(room){
   const tol=18/V.s,mineW=wallsW(room),mine=mineW.S;let best=null;
   const nb=(X,k,dir)=>{const S=X.S,m=S.length,i=k+dir;return X.g.closed?S[(i+m)%m]:S[i]};
-  for(const r of P.rooms){if(r===room)continue;const AW=wallsW(r);AW.S.forEach((a,ka)=>{if(a.L<1)return;
+  for(const r of rooms(room.floor)){if(r===room)continue;const AW=wallsW(r);AW.S.forEach((a,ka)=>{if(a.L<1)return;
     mine.forEach((b,kb)=>{
       if(b.L<1||dot(a.u,b.u)>-0.99||dot(a.n,b.n)>-0.99)return;
       const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)return;  // back to back: b's inside face on a's outside face
@@ -506,7 +590,7 @@ function snapRoom(room){
       if(!best||score<best.score)best={score,room:r,ai:a.sg.i,bi:b.sg.i,n:a.n,t:a.t,flush:pref,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
     })})}
   // inside: a closet wall on the room's inside face, lined up with the room's inside corners
-  for(const r of P.rooms){if(r===room)continue;if(geom(r).area<=geom(room).area)continue;for(const a of wallsW(r).S){if(a.L<1)continue;
+  for(const r of rooms(room.floor)){if(r===room)continue;if(geom(r).area<=geom(room).area)continue;for(const a of wallsW(r).S){if(a.L<1)continue;
     for(const b of mine){
       if(b.L<1||dot(a.u,b.u)<0.99)continue;
       const d=dot(sub(b.a,a.a),a.n);if(Math.abs(d)>tol)continue;
@@ -516,6 +600,18 @@ function snapRoom(room){
       const score=Math.abs(d)+(ad<tol?ad:tol*2)-.001;
       if(!best||score<best.score)best={score,room:r,inside:true,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
     }}}
+  // stacking: line a wall's inside face up with the same wall on the floor below (joins on this floor win)
+  const fb=floorBelow(room.floor);
+  if(fb)for(const r of rooms(fb.id))for(const a of wallsW(r).S){if(a.L<1)continue;
+    for(const b of mine){
+      if(b.L<1||Math.abs(dot(a.u,b.u))<0.99||dot(a.n,b.n)<0.99)continue;
+      const d=dot(sub(b.a,a.a),a.n);if(Math.abs(d)>tol)continue;
+      const pa=q=>dot(sub(q,a.a),a.u),b0=Math.min(pa(b.a),pa(b.b)),b1=Math.max(pa(b.a),pa(b.b));
+      if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)continue;
+      let along=0,ad=tol;for(const k of[0,a.L])for(const e of[b0,b1])if(Math.abs(k-e)<ad){ad=Math.abs(k-e);along=k-e}
+      const score=Math.abs(d)+(ad<tol?ad:tol*2)+tol;
+      if(!best||score<best.score)best={score,room:r,stack:true,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
+    }}
   return best;
 }
 
@@ -552,6 +648,9 @@ function draw(){
     for(let y=V.oy%px;y<H;y+=px){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5)}
     ctx.stroke();
   }
+  // the floor below, in light gray, to line this floor up over it
+  const fb=floorBelow();
+  if(fb){ctx.strokeStyle=css('--g3');ctx.lineWidth=1;ctx.beginPath();for(const q of prims(fb.id))if(q.t==='line'&&q.L==='WALLS'){const a=sc(q.a),b=sc(q.b);ctx.moveTo(...a);ctx.lineTo(...b)}ctx.stroke()}
   const cur=R(),so=getOp(),all=prims(),LP=lblPx(),poche=css('--poche'),paper=css('--panel');labelHits=[];
   const isSelW=q=>sel&&q.sg&&sel.room===q.r.id&&sel.seg===q.sg.i;
   const tags=new Map();for(const q of all)if(q.t==='text'&&!q.small)tags.set(q.r.id,tagBox(q,LP));const tagList=[...tags.values()];
@@ -560,11 +659,11 @@ function draw(){
     ctx.fillStyle=isSelW(q)?laser:poche;ctx.globalAlpha=isSelW(q)?.3:q.comp?.45:1;ctx.fill();ctx.globalAlpha=1;  // poche = cut wall
   }
   for(const q of all){
-    const selW=isSelW(q),mine=q.r.id===cur.id,selO=so&&q.o&&q.o.id===so.op.id;
+    const selW=isSelW(q),selO=so&&q.o&&q.o.id===so.op.id||!!(q.st&&q.st.id===selSt);
     if(q.t==='line'){
       const a=sc(q.a),b=sc(q.b);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);
       ctx.strokeStyle=selO||selW?laser:ink;
-      ctx.lineWidth=q.L==='WALLS'?(selW?2.5:1.5):(selO?2.2:1.2);
+      ctx.lineWidth=q.L==='WALLS'?(selW?2.5:1.5):(selO?2.2:q.thin?.8:1.2);
       ctx.setLineDash(q.comp?[8,6]:[]);ctx.stroke();ctx.setLineDash([]);
     }else if(q.t==='arc'){
       const c=sc(q.c);ctx.beginPath();ctx.arc(c[0],c[1],q.rad*V.s,rad(-q.s),rad(-q.e),true);
@@ -579,6 +678,8 @@ function draw(){
         if(t===.72)ok=true;
       }
       pillText(txt,px,py,selW?laser:ink,selW,fs);
+    }else if(q.t==='note'){
+      const p=sc(q.p);pillText(q.txt,p[0],p[1],selO?laser:ink,true,clamp(LP.dim,10,18));
     }else if(q.t==='text'){
       const tb=tags.get(q.r.id);if(!tb)continue;
       if(q.small){if(tb.handle)continue;const fs=LP.small;ctx.font='400 '+fs.toFixed(1)+'px'+FONT;ctx.fillStyle=mute;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,tb.p[0],tb.y1+fs*.95);continue}
@@ -613,7 +714,11 @@ function draw(){
 }
 function bbox(){
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const r of P.rooms)for(const w of wallsW(r).S)for(const[x,y]of[w.a,w.b,w.A,w.B]){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+  const grow=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
+  const walls=rs=>{for(const r of rs)for(const w of wallsW(r).S)for(const[x,y]of[w.a,w.b,w.A,w.B])grow(x,y)};
+  walls(rooms());
+  for(const s of stairsOn())for(const q of[[-1,-1],[1,-1],[1,1],[-1,1]])grow(...stW(s,[q[0]*s.run/2,q[1]*s.w/2]));
+  const fb=floorBelow();if(!isFinite(x0)&&fb)walls(rooms(fb.id));  // an empty upper floor: show the floor below
   if(!isFinite(x0)){const e=toW(R(),[0,0]);x0=x1=e[0];y0=y1=e[1]}
   return{x0,y0,x1,y1};
 }
@@ -627,7 +732,7 @@ function segDist(sx,sy,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1,t=
 // nearest wall to a screen point, measured to the wall's centre line
 function hitWall(sx,sy,tol=22){
   let best=null,bd=Infinity;
-  for(const r of P.rooms)for(const w of wallsW(r).S){
+  for(const r of rooms())for(const w of wallsW(r).S){
     if(w.L<1e-6)continue;
     const a=sc(add(w.a,w.n,w.t/2)),b=sc(add(w.b,w.n,w.t/2)),{d,t}=segDist(sx,sy,a,b),lim=tol+w.t*V.s/2;
     if(d<lim&&d<bd){bd=d;best={room:r.id,seg:w.sg.i,t:t*w.L,L:w.L}}
@@ -635,7 +740,7 @@ function hitWall(sx,sy,tol=22){
   return best;
 }
 function hitOp(sx,sy){
-  for(const r of P.rooms)for(const w of wallsW(r).S)for(const o of r.ops){
+  for(const r of rooms())for(const w of wallsW(r).S)for(const o of r.ops){
     if(o.wall!==w.sg.i)continue;const{s,e}=opSpan(w,o);
     const a=sc(add(add(w.a,w.u,s),w.n,w.t/2)),b=sc(add(add(w.a,w.u,e),w.n,w.t/2));
     if(segDist(sx,sy,a,b).d<16+w.t*V.s/2)return{room:r.id,op:o};
@@ -644,7 +749,7 @@ function hitOp(sx,sy){
 }
 function hitRoom(sx,sy){
   const p=ws([sx,sy]);
-  let best=null;for(const r of P.rooms){if(inPoly(p,wpoly(r))&&(!best||geom(r).area<geom(best).area))best=r}
+  let best=null;for(const r of rooms()){if(inPoly(p,wpoly(r))&&(!best||geom(r).area<geom(best).area))best=r}
   if(best)return best;
   const h=hitWall(sx,sy);return h?roomById(h.room):null;
 }
@@ -667,6 +772,8 @@ cv.addEventListener('pointerdown',e=>{
     if(ho){snap();selOp={room:ho.room,id:ho.op.id};gest={k:'op',op:ho.op,room:ho.room,last:[e.offsetX,e.offsetY],moved:0};draw();return}
     const lh=[...labelHits].reverse().find(h=>e.offsetX>=h.x0&&e.offsetX<=h.x1&&e.offsetY>=h.y0&&e.offsetY<=h.y1);
     const room=lh?lh.r:moveMode?hitRoom(e.offsetX,e.offsetY):null;
+    const hs=room?null:hitStair(e.offsetX,e.offsetY);
+    if(hs){snap();gest={k:'stair',st:hs,raw:[hs.x,hs.y],last:[e.offsetX,e.offsetY],moved:0};return}
     if(room){snap();P.active=room.id}
     gest={k:room?'move':'pan',room,raw:room?[room.x,room.y]:null,last:[e.offsetX,e.offsetY],moved:0};
   }else if(pts.size===2){const[a,b]=[...pts.values()];if(gest&&gest.k!=='pan'&&gest.moved<4)undo.pop();gest={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],moved:99}}
@@ -679,6 +786,7 @@ cv.addEventListener('pointermove',e=>{
   }
   const dx=e.offsetX-gest.last[0],dy=e.offsetY-gest.last[1];gest.last=[e.offsetX,e.offsetY];gest.moved+=Math.abs(dx)+Math.abs(dy);
   if(gest.k==='op'){if(gest.moved>=4){const h=hitWall(e.offsetX,e.offsetY,60);if(h)gest.room=placeOp(gest.op,gest.room,h)}}
+  else if(gest.k==='stair'){gest.raw[0]+=dx/V.s;gest.raw[1]-=dy/V.s;gest.st.x=gest.raw[0];gest.st.y=gest.raw[1];gest.snapped=snapStair(gest.st)}
   else if(gest.k==='move'){gest.raw[0]+=dx/V.s;gest.raw[1]-=dy/V.s;gest.room.x=gest.raw[0];gest.room.y=gest.raw[1];const sn=snapRoom(gest.room);gest.snapTo=sn;if(sn){gest.room.x+=sn.shift[0];gest.room.y+=sn.shift[1]}}
   else{V.ox+=dx;V.oy+=dy}
   draw();
@@ -687,10 +795,14 @@ function endPtr(e){
   if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(!gest||pts.size)return;
   if(gest.k==='op'){if(gest.moved<4){undo.pop();const r=roomById(gest.room);sel={room:r.id,seg:gest.op.wall};P.active=r.id}aim='wall';save();renderAll()}
+  else if(gest.k==='stair'){
+    if(gest.moved<4)undo.pop();else if(!gest.snapped){gest.st.x=Math.round(gest.st.x*2)/2;gest.st.y=Math.round(gest.st.y*2)/2}
+    selSt=gest.st.id;sel=null;selOp=null;roomCard=false;aim='wall';save();renderAll();
+  }
   else if(gest.k==='move'){if(gest.moved<4){undo.pop();roomCard=true;sel=null;selOp=null;aim='wall';resetTurn()}else if(gest.snapTo)joinRooms(gest.room,gest.snapTo);else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2;cleanInt()}save();renderAll()}
   else if(gest.k==='pan'&&gest.moved<8){
     const h=hitWall(e.offsetX,e.offsetY);
-    selOp=null;roomCard=false;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else{sel=null;aim='wall';resume()}
+    selOp=null;selSt=null;roomCard=false;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else{sel=null;aim='wall';resume()}
     renderAll();
   }
   gest=null;
@@ -728,6 +840,26 @@ for(const[id,type]of[['palDoor','door'],['palWin','window']]){
   b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);
 }
 
+// Stairs: drag from the bar onto the plan. It follows the finger and snaps to walls.
+{
+  const b=$('palStair');let pg=null;
+  const place=e=>{const rc=cv.getBoundingClientRect(),p=ws([e.clientX-rc.left,e.clientY-rc.top]);
+    if(!pg.st){snap();pg.st=newStair(p[0],p[1]);P.stairs.push(pg.st);selSt=pg.st.id;sel=null;selOp=null;roomCard=false}
+    pg.st.x=p[0];pg.st.y=p[1];pg.snapped=snapStair(pg.st)};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pg={x:e.clientX,y:e.clientY,moved:0,st:null}});
+  b.addEventListener('pointermove',e=>{
+    if(!pg)return;pg.moved+=Math.abs(e.clientX-pg.x)+Math.abs(e.clientY-pg.y);pg.x=e.clientX;pg.y=e.clientY;
+    if(pg.moved<6)return;b.classList.add('dragging');place(e);draw();
+  });
+  const end=()=>{
+    if(!pg)return;b.classList.remove('dragging');
+    if(!pg.st){const c=ws([W/2,H/2]);snap();pg.st=newStair(Math.round(c[0]),Math.round(c[1]));P.stairs.push(pg.st);snapStair(pg.st);selSt=pg.st.id;sel=null;selOp=null;roomCard=false;toast('Stair added. Drag it against a wall.')}
+    else if(!pg.snapped){pg.st.x=Math.round(pg.st.x*2)/2;pg.st.y=Math.round(pg.st.y*2)/2}
+    aim='wall';pg=null;save();renderAll();
+  };
+  b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);
+}
+
 /* ---------- readings ---------- */
 let lastR={v:null,t:0},AC=null;
 function beep(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1760;g.gain.value=.06;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.07)}catch(e){}}
@@ -750,11 +882,13 @@ function reading(inches,src){
     act(()=>{if(aim==='off')so.op.off=clamp(inches,0,Math.max(0,L-so.op.w));else{so.op.w=Math.min(inches,L);so.op.off=clamp(so.op.off,0,Math.max(0,L-so.op.w))}});
     aim=aim==='off'?'w':'wall';renderAll();return;
   }
+  const st=getStair();
+  if((aim==='sw'||aim==='sr')&&st){const f=aim;aim='wall';act(()=>reshapeStair(st,()=>{if(f==='sw')st.w=inches;else st.run=inches}));return}
   if(aim==='ceil'){aim='wall';act(()=>{r.ceil=inches});return}
   if(aim==='wlen'&&sel&&sel.room===r.id&&sel.seg<r.walls.length){aim='wall';act(()=>{const w=r.walls[sel.seg];w.len=inches;delete w.assumed});return}
   if(aim==='thk'){aim='wall';setThk(inches,false);return}
   if(geom(r).closed){resume();if(R()!==r){roomCard=false;sel=null;return reading(inches,'again')}toast('This room is closed. Tap New room to keep measuring.');return}
-  act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null;roomCard=false});
+  act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null;selSt=null;roomCard=false});
   pending=P.auto;renderAll();
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
@@ -840,9 +974,16 @@ $('connect').onclick=()=>{
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2200)}
 function turnText(t){return t===0?'straight':(t>0?'R ':'L ')+Math.abs(t)+'°'}
 function renderAll(){
-  const r=R(),g=geom(r),so=getOp();
+  if(selSt&&(sel||selOp||roomCard))selSt=null;
+  const r=R(),g=geom(r),so=getOp(),st=getStair();
+  // floors: the list in the top bar (top floor first), and the same list in the menu
+  const fl=[...P.floors].reverse();
+  $('floorSel').innerHTML=fl.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')+'<option disabled>──────────</option><option value="+up">+ Add a floor above</option><option value="+down">+ Add a floor below</option>';
+  $('floorSel').value=P.floor;
+  if(!$('floors').contains(document.activeElement))$('floors').innerHTML=fl.map(f=>{const n=rooms(f.id).filter(x=>x.walls.length).length;return`<li class="${f.id===P.floor?'sel':''}"><span class="wn" data-floor="${esc(f.id)}">${f.id===P.floor?'Here':'Go'}</span><input data-fname="${esc(f.id)}" value="${esc(f.name)}" aria-label="Floor name"><span class="turn">${n} room${n===1?'':'s'}</span><button class="x" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}"${P.floors.length<2?' disabled':''}>×</button></li>`}).join('');
+  $('roomsTitle').textContent='Rooms on '+floorName();
   $('pname').value=P.name||'';$('denom').value=String(P.denom);$('lbl').value=String(P.lbl||1);$('auto').value=String(P.auto);
-  $('rooms').innerHTML=P.rooms.map(x=>`<button data-room="${esc(x.id)}" class="${x.id===r.id?'on':''}">${esc(x.name)}</button>`).join('');
+  $('rooms').innerHTML=rooms().map(x=>`<button data-room="${esc(x.id)}" class="${x.id===r.id?'on':''}">${esc(x.name)}</button>`).join('');
   if(document.activeElement!==$('rname'))$('rname').value=r.name;
   $('ceilV').textContent=fmt(r.ceil);
   const segs=g.segs,selHere=sel&&sel.room===r.id&&segs.find(s=>s.i===sel.seg);
@@ -865,7 +1006,16 @@ function renderAll(){
   // inspector card on the plan: the tapped wall or opening
   const selSeg=selHere&&segs.find(x=>x.i===selHere.i);
   const rc=roomCard&&!so&&!selSeg;
-  $('insp').hidden=!(so||selSeg||rc);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;$('roomEdit').hidden=!rc;
+  $('insp').hidden=!(so||selSeg||rc||st);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;$('roomEdit').hidden=!rc;$('stairEdit').hidden=!st;
+  if(st){
+    const n=Math.max(2,st.risers|0),here=st.floor===P.floor,ab=floorAbove(st.floor);
+    $('opTitle').textContent='Stair · '+floorName(st.floor)+' up'+(ab?' to '+ab.name:'');
+    $('swV').textContent=fmt(st.w);$('srV').textContent=fmt(st.run);
+    if(document.activeElement!==$('sRis'))$('sRis').value=n;
+    $('sInfo').textContent=(n-1)+' treads of '+fmt(st.run/(n-1));
+    $('sGo').textContent=here?(ab?'Go up to '+ab.name:'Add the floor above'):'Go down to '+floorName(st.floor);
+    $('opNote').textContent='Tap Width or Length, then shoot or type it. Count the risers (steps up). Drag the stair to place it; it sticks to walls.';
+  }
   if(rc){$('opTitle').textContent='Room'+(g.closed?' · '+(g.area/144).toFixed(0)+' sf':'');$('opNote').textContent=''}
   if(so){
     $('opTitle').textContent=(so.op.type==='door'?'Door':'Window')+' · '+so.r.name+' W'+(so.op.wall+1);
@@ -882,8 +1032,8 @@ function renderAll(){
   const listW=so?so.op.wall:selHere?selHere.i:null,listR=so?so.r:r;
   $('ops').innerHTML=listW==null?'':listR.ops.filter(o=>o.wall===listW).sort((x,y)=>x.off-y.off).map(o=>`<li class="${so&&so.op.id===o.id?'sel':''}"><span class="wn" data-op="${esc(o.id)}">${o.type==='door'?'Door':'Win'}</span><span data-op="${esc(o.id)}">${esc(fmt(o.off))} + ${esc(fmt(o.w))}</span><span></span><button class="x" data-delop="${esc(o.id)}" aria-label="Delete opening">×</button></li>`).join('');
   document.querySelectorAll('.field').forEach(f=>f.classList.toggle('aim',f.dataset.f===aim));
-  const openRoom=[...P.rooms].reverse().find(x=>!geom(x).closed);
-  const names={wall:'Wall '+(r.walls.length+1),off:'distance from the corner',w:'opening width',ceil:'ceiling height',wlen:sel?'W'+(sel.seg+1)+' length':'wall length'};
+  const openRoom=[...rooms()].reverse().find(x=>!geom(x).closed);
+  const names={wall:'Wall '+(r.walls.length+1),off:'distance from the corner',w:'opening width',ceil:'ceiling height',sw:'stair width',sr:'stair length',wlen:sel?'W'+(sel.seg+1)+' length':'wall length'};
   $('target').innerHTML=aim==='thk'?'Type the <b>wall thickness</b> below':aim==='wall'&&g.closed?(openRoom?'Editing '+esc(r.name)+'. Close the card to go back to <b>'+esc(openRoom.name)+'</b>.':esc(r.name)+' is closed. Tap <b>New room</b> for the next one.'):'Next shot: <b>'+esc(names[aim])+'</b>'+(aim==='wall'&&r.walls.length===0?' of '+esc(r.name):'');
   $('empty').hidden=P.rooms.some(x=>x.walls.length)||!$('manual').hidden;
   $('wallsTitle').textContent='Walls in '+r.name;
@@ -917,10 +1067,10 @@ $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.t
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
 $('rname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
-$('addRoom').onclick=()=>{menu(false);act(()=>{const b=bbox(),has=P.rooms.some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;roomCard=false;aim='wall';pending=0})};
+$('addRoom').onclick=()=>{menu(false);act(()=>{const b=bbox(),has=rooms().some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;selSt=null;roomCard=false;aim='wall';pending=0})};
 $('closeWall').onclick=()=>act(()=>{R().closed='wall'});
 $('reopen').onclick=()=>act(()=>{const r=R();r.closed=null;while(r.walls.length&&r.walls[r.walls.length-1].assumed)r.walls.pop();r.ops=r.ops.filter(o=>o.wall<r.walls.length);sel=null;selOp=null;pending=P.auto});
-$('delRoom').onclick=()=>ask('Delete '+R().name+'?','Its walls and openings go too. Undo brings it back.',()=>act(()=>{P.rooms=P.rooms.filter(r=>r.id!==P.active);if(!P.rooms.length)P.rooms.push(newRoom('Room 1'));P.active=P.rooms[0].id;sel=null;selOp=null}));
+$('delRoom').onclick=()=>ask('Delete '+R().name+'?','Its walls and openings go too. Undo brings it back.',()=>act(()=>{P.rooms=P.rooms.filter(r=>r.id!==P.active);if(!rooms().length)P.rooms.push(newRoom('Room '+(P.rooms.length+1)));P.active=rooms()[0].id;sel=null;selOp=null;roomCard=false}));
 document.querySelectorAll('.field').forEach(f=>f.onclick=()=>{aim=aim===f.dataset.f?'wall':f.dataset.f;renderAll()});
 $('addDoor').onclick=()=>addOnSelected('door');$('addWin').onclick=()=>addOnSelected('window');
 const opAct=fn=>{const so=getOp();if(so)act(()=>fn(so.op,so.r))};
@@ -928,7 +1078,7 @@ $('tyDoor').onclick=()=>opAct(o=>{o.type='door'});$('tyWin').onclick=()=>opAct(o
 $('flipH').onclick=()=>opAct(o=>{o.flip=!o.flip});$('flipS').onclick=()=>opAct(o=>{o.out=!o.out});
 $('opDel').onclick=()=>opAct((o,r)=>{r.ops=r.ops.filter(x=>x!==o);selOp=null});
 $('manual').onsubmit=e=>{e.preventDefault();const v=parseLen($('mval').value,aim==='thk');if(v==null){toast('Try 12\' 6 1/2" or 3.81m');return}$('mval').value='';reading(v,'typed')};
-$('undo').onclick=()=>{if(!undo.length){toast('Nothing to undo');return}P=JSON.parse(undo.pop());sel=null;selOp=null;resetTurn();save();renderAll()};
+$('undo').onclick=()=>{if(!undo.length){toast('Nothing to undo');return}P=JSON.parse(undo.pop());fixup();sel=null;selOp=null;selSt=null;resetTurn();save();renderAll()};
 $('fit').onclick=fit;
 
 $('rotBtn').onclick=()=>act(()=>{const r=R(),v=geom(r).p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}const c=[cx/v.length,cy/v.length],b=toW(r,c);r.rot=(r.rot-90+360)%360;const a=toW(r,c);r.x+=b[0]-a[0];r.y+=b[1]-a[1]});
@@ -936,11 +1086,29 @@ $('newProj').onclick=()=>ask('Start a new project?','Export this one first if yo
 let askFn=null;function ask(t,b,fn){$('askT').textContent=t;$('askB').textContent=b;askFn=fn;$('ask').classList.add('open')}
 $('askYes').onclick=()=>{$('ask').classList.remove('open');askFn&&askFn()};$('askNo').onclick=()=>$('ask').classList.remove('open');
 
+/* ---------- floors and stairs: controls ---------- */
+const toFloor=fn=>{act(fn);menu(false);fit()};
+$('floorSel').onchange=e=>{const v=e.target.value;toFloor(()=>{if(v==='+up')addFloor(1);else if(v==='+down')addFloor(-1);else goFloor(v)});toast('Now on '+floorName())};
+$('floorUp').onclick=()=>{toFloor(()=>addFloor(1));toast('Now on '+floorName())};
+$('floorDown').onclick=()=>{toFloor(()=>addFloor(-1));toast('Now on '+floorName())};
+$('floors').onclick=e=>{
+  const g=e.target.closest('[data-floor]'),d=e.target.closest('[data-fdel]');
+  if(g&&g.dataset.floor!==P.floor)toFloor(()=>goFloor(g.dataset.floor));
+  if(d&&P.floors.length>1){const id=d.dataset.fdel,n=rooms(id).filter(x=>x.walls.length).length;
+    ask('Delete '+floorName(id)+'?',(n?'Its '+n+' room'+(n===1?'':'s')+' and its':'Its')+' stairs go too. Undo brings them back.',()=>toFloor(()=>{P.floors=P.floors.filter(f=>f.id!==id);P.rooms=P.rooms.filter(r=>r.floor!==id);P.stairs=P.stairs.filter(s=>s.floor!==id);goFloor(P.floors.some(f=>f.id===P.floor)?P.floor:P.floors[0].id)}))}
+};
+$('floors').addEventListener('change',e=>{const id=e.target.dataset.fname;if(!id)return;const v=e.target.value.trim(),f=P.floors.find(f=>f.id===id);if(v&&f)act(()=>{f.name=v});else renderAll()});
+const stAct=fn=>{const st=getStair();if(st)act(()=>fn(st))};
+$('sRis').onchange=e=>stAct(st=>{st.risers=clamp(Math.round(+e.target.value)||14,2,40)});
+$('sRot').onclick=()=>stAct(st=>reshapeStair(st,()=>{st.rot=(st.rot+90)%360}));
+$('sDel').onclick=()=>stAct(st=>{P.stairs=P.stairs.filter(x=>x!==st);selSt=null});
+$('sGo').onclick=()=>{const st=getStair();if(!st)return;const id=st.id,here=st.floor===P.floor,ab=floorAbove(st.floor);toFloor(()=>{if(!here)goFloor(st.floor);else if(ab)goFloor(ab.id);else addFloor(1);selSt=id});toast('Now on '+floorName())};
 /* ---------- joining rooms ---------- */
 const setInt=(r,i,v)=>{if(i<r.walls.length){if(v){r.walls[i].int=true}else delete r.walls[i].int}else{if(v)r.calcInt=true;else delete r.calcInt}};
 // The wall the two rooms now share becomes an interior wall; the moved room shifts so it stays tight against it.
 function joinRooms(room,sn){
   if(sn.inside){cleanInt();toast('Placed inside '+sn.room.name+': its free walls are interior '+fmt(P.intT));return}
+  if(sn.stack){cleanInt();toast('Lined up over '+sn.room.name+' on '+floorName(sn.room.floor));return}
   const A=sn.room,before=thkOf(A,sn.ai);setInt(A,sn.ai,true);setInt(room,sn.bi,true);
   if(sn.ai<A.walls.length&&A.walls[sn.ai].thk==null||sn.ai>=A.walls.length&&A.calcThk==null){const dt=before-thkOf(A,sn.ai);room.x-=sn.n[0]*dt;room.y-=sn.n[1]*dt}
   cleanInt();
@@ -950,7 +1118,7 @@ function joinRooms(room,sn){
 function cleanInt(){for(const X of allWalls())for(const w of X.S){const i=w.sg.i,isInt=i<X.r.walls.length?X.r.walls[i].int:X.r.calcInt;if(isInt&&!w.shared)setInt(X.r,i,false)}}
 /* ---------- layout controls ---------- */
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
-$('inspClose').onclick=()=>{sel=null;selOp=null;roomCard=false;aim='wall';resume();save();renderAll()};
+$('inspClose').onclick=()=>{sel=null;selOp=null;selSt=null;roomCard=false;aim='wall';resume();save();renderAll()};
 // menu drawer
 const menu=open=>{$('drawer').classList.toggle('open',open);$('scrim').hidden=!open;$('menuBtn').setAttribute('aria-expanded',open);$('drawer').setAttribute('aria-hidden',!open)};
 $('menuBtn').onclick=()=>menu(true);$('menuClose').onclick=$('scrim').onclick=()=>menu(false);
@@ -967,20 +1135,22 @@ $('barClose').onclick=()=>{const r=R();if(geom(r).closed)$('addRoom').click();el
 $('wLen').onchange=e=>{if(!sel)return;const v=parseLen(e.target.value);if(v&&sel.seg<R().walls.length)act(()=>{const w=R().walls[sel.seg];w.len=v;delete w.assumed});else{toast('Could not read that length');renderAll()}};
 $('wDel').onclick=()=>{if(sel&&sel.seg<R().walls.length){const b=document.querySelector(`[data-del="${sel.seg}"]`);if(b)b.click()}};
 /* ---------- export ---------- */
-function dxf(){
+function dxf(fid){
   const o=['0','SECTION','2','HEADER','9','$INSUNITS','70','1','0','ENDSEC','0','SECTION','2','ENTITIES'];
   const n=v=>(+v).toFixed(4);
-  for(const q of prims()){
+  for(const q of prims(fid)){
     if(q.t==='line')o.push('0','LINE','8',q.comp?'WALLS-CALC':q.L,'10',n(q.a[0]),'20',n(q.a[1]),'30','0','11',n(q.b[0]),'21',n(q.b[1]),'31','0');
     else if(q.t==='arc')o.push('0','ARC','8',q.L,'10',n(q.c[0]),'20',n(q.c[1]),'30','0','40',n(q.rad),'50',n((q.s+360)%360),'51',n((q.e+360)%360));
     else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40','4','1',q.txt+(q.asm?' (copied)':''),'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
+    else if(q.t==='note')o.push('0','TEXT','8',q.L,'10',n(q.p[0]),'20',n(q.p[1]),'30','0','40','4','1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
     else if(q.t==='text'){const y=q.p[1]-(q.small?10:0);o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(y),'30','0','40',q.small?'4':'6','1',q.txt,'72','1','11',n(q.p[0]),'21',n(y),'31','0')}
   }
   o.push('0','ENDSEC','0','EOF');return o.join('\r\n')+'\r\n';
 }
 function csv(){
-  const rows=[['room','wall','length_in','length','turn_deg','thickness_in','type','calculated','closure_error_in','ceiling_in','openings']];
-  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type} @${fmt(o.off)} w${fmt(o.w)}`).join('; ');rows.push([r.name,'W'+(s.i+1),s.len.toFixed(3),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,thkOf(r,s.i),(s.i<r.walls.length?r.walls[s.i].int:r.calcInt)?'interior':'exterior',s.computed?'yes':'',g.err!=null?g.err.toFixed(3):'',r.ceil?r.ceil.toFixed(3):'',ops])}}
+  const rows=[['floor','room','wall','length_in','length','turn_deg','thickness_in','type','calculated','closure_error_in','ceiling_in','openings']];
+  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type} @${fmt(o.off)} w${fmt(o.w)}`).join('; ');rows.push([floorName(r.floor),r.name,'W'+(s.i+1),s.len.toFixed(3),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,thkOf(r,s.i),(s.i<r.walls.length?r.walls[s.i].int:r.calcInt)?'interior':'exterior',s.computed?'yes':'',g.err!=null?g.err.toFixed(3):'',r.ceil?r.ceil.toFixed(3):'',ops])}}
+  if(P.stairs.length){rows.push([],['floor','stair','width_in','run_in','risers','tread_in','goes_up_to']);P.stairs.forEach((s,i)=>{const n=Math.max(2,s.risers|0),ab=floorAbove(s.floor);rows.push([floorName(s.floor),'Stair '+(i+1),s.w.toFixed(3),s.run.toFixed(3),n,(s.run/(n-1)).toFixed(3),ab?ab.name:''])})}
   return rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n');
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
@@ -989,15 +1159,15 @@ async function deliver(name,text,type){
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
 }
-$('exportBtn').onclick=()=>{menu(false);$('sheet').classList.add('open')};$('xClose').onclick=()=>$('sheet').classList.remove('open');
-$('xDxf').onclick=()=>deliver(fname('.dxf'),dxf(),'application/dxf');
+$('exportBtn').onclick=()=>{menu(false);const m=P.floors.length>1;$('xDxf').textContent=m?'Save DXF of '+floorName():'Save DXF';$('xNote').textContent=m?'The DXF holds '+floorName()+' only. Switch floors and export again for the others. Import each one into its own level with positioning Origin to Internal Origin, and the floors stack correctly.':'';$('sheet').classList.add('open')};$('xClose').onclick=()=>$('sheet').classList.remove('open');
+$('xDxf').onclick=()=>deliver(fname((P.floors.length>1?' - '+floorName().replace(/[^\w\- ]+/g,''):'')+'.dxf'),dxf(),'application/dxf');
 $('xCsv').onclick=()=>deliver(fname('.csv'),csv(),'text/csv');
 $('xJson').onclick=()=>deliver(fname('.json'),JSON.stringify(P,null,1),'application/json');
 $('xCopy').onclick=async()=>{try{await navigator.clipboard.writeText(dxf());toast('DXF copied')}catch(e){toast('Copy was blocked here')}};
-$('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rooms))throw 0;act(()=>{P=d;fixup();sel=null;selOp=null;resetTurn()});$('sheet').classList.remove('open');setTimeout(fit,50)}catch(err){toast('That file is not a Field Measure project')}e.target.value=''};
+$('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rooms))throw 0;act(()=>{P=d;fixup();sel=null;selOp=null;selSt=null;resetTurn()});$('sheet').classList.remove('open');setTimeout(fit,50)}catch(err){toast('That file is not a Field Measure project')}e.target.value=''};
 
 renderAll();requestAnimationFrame(()=>{resize();fit()});
-window.__fm={get P(){return P},get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
