@@ -93,7 +93,7 @@ header .pill{margin-left:auto}
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v9</small></h1>
+  <h1>Field Measure <small>v10</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
@@ -162,6 +162,12 @@ header .pill{margin-left:auto}
       </section>
     </div>
     <div id="tab-walls" hidden>
+      <section>
+        <h2>Wall types</h2>
+        <div class="row"><label for="extT" class="target" style="width:74px">Exterior</label><select id="extT" style="flex:1 1 160px"></select></div>
+        <div class="row"><label for="intT" class="target" style="width:74px">Interior</label><select id="intT" style="flex:1 1 160px"></select></div>
+        <p class="note">New rooms get exterior walls. When you join two rooms, the wall between them turns interior on its own.</p>
+      </section>
       <section>
         <ul class="walls" id="walls"></ul>
         <p class="note" id="wallsNote"></p>
@@ -238,14 +244,14 @@ function parseLen(s,allowZero){
 }
 
 /* ---------- state ---------- */
-function newRoom(name,x=0,y=0){return{id:uid(),name,x,y,rot:0,walls:[],ops:[],closed:null,ceil:null,thk:P?P.thk:4.5}}
-function newProject(){const p={name:'',denom:16,auto:90,thk:4.5,rooms:[],active:null};return p}
+function newRoom(name,x=0,y=0){return{id:uid(),name,x,y,rot:0,walls:[],ops:[],closed:null,ceil:null,thk:null}}  // thk null = project exterior thickness
+function newProject(){const p={name:'',denom:16,auto:90,extT:5.5,intT:4.5,rooms:[],active:null};return p}
 let P=null;try{P=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 function fixup(){
   if(!P||!Array.isArray(P.rooms))P=newProject();
-  if(P.thk==null)P.thk=4.5;
+  if(P.extT==null)P.extT=P.thk??5.5;if(P.intT==null)P.intT=4.5;
   if(!P.rooms.length){const r=newRoom('Room 1');P.rooms.push(r)}
-  for(const r of P.rooms){if(r.thk==null)r.thk=P.thk;for(const o of r.ops){o.id=o.id||uid();o.w=o.w||36}}
+  for(const r of P.rooms){for(const o of r.ops){o.id=o.id||uid();o.w=o.w||36}}
   if(!P.rooms.some(r=>r.id===P.active))P.active=P.rooms[0].id;
 }
 fixup();
@@ -285,7 +291,8 @@ function geom(r){
   return{p,segs,err,ratio,closed,end:p[n],heading:h,ccw:area>0,area:Math.abs(area)/2,verts:v};
 }
 function toW(r,[x,y]){const c=Math.cos(rad(r.rot)),s=Math.sin(rad(r.rot));return[r.x+x*c-y*s,r.y+x*s+y*c]}
-function thkOf(r,i){const t=i>=r.walls.length?r.calcThk:r.walls[i].thk;return t??r.thk??P.thk??0}
+// Wall thickness: a wall's own setting, else interior (walls shared with another room), else the room's, else the project exterior.
+function thkOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return t;if(w?w.int:r.calcInt)return P.intT;return r.thk??P.extT}
 function inter(p1,u1,p2,u2){const c=u1[0]*u2[1]-u1[1]*u2[0];if(Math.abs(c)<1e-9)return null;const s=((p2[0]-p1[0])*u2[1]-(p2[1]-p1[1])*u2[0])/c;return add(p1,u1,s)}
 // Walls in world inches: interior face a→b, outward normal n, thickness t, mitered outer corners A,B.
 function wallsW(r){
@@ -319,7 +326,7 @@ function allWalls(){
     const lo=Math.max(Math.min(pa(b.a),pa(b.b)),Math.min(pa(a.A),0)),hi=Math.min(Math.max(pa(b.a),pa(b.b)),Math.max(pa(a.B),a.L));
     if(hi-lo<1)continue;
     const s0=clamp(Math.min(pb(lo),pb(hi)),0,b.L),s1=clamp(Math.max(pb(lo),pb(hi)),0,b.L);
-    b.cover.push({s:s0,e:s1,t:a.t});b.shared=a.shared=true;
+    b.cover.push({s:s0,e:s1,t:a.t});b.shared=a.shared=true;a.cov=a.cov?[Math.min(a.cov[0],lo),Math.max(a.cov[1],hi)]:[lo,hi];
     for(const o of RW[j].r.ops)if(o.wall===b.sg.i){const{s,e}=opSpan(b,o),x=[pa(add(b.a,b.u,s)),pa(add(b.a,b.u,e))].sort((p,q)=>p-q);a.foreign.push({s:clamp(x[0],0,a.L),e:clamp(x[1],0,a.L)})}
     for(const o of RW[i].r.ops)if(o.wall===a.sg.i){const{s,e}=opSpan(a,o),x=[pb(s),pb(e)].sort((p,q)=>p-q);b.foreign.push({s:clamp(x[0],0,b.L),e:clamp(x[1],0,b.L)})}
   }
@@ -328,6 +335,13 @@ function allWalls(){
     if(c.s<=1&&pv&&pv!==w){pv.B=add(pv.b,pv.n,pv.t);pv.capB=false}
     if(c.e>=w.L-1&&nx&&nx!==w){nx.A=nx.oa;nx.capA=false}
   }})}
+  // T-joints on the owner's side: an interior (shared) wall stops at the exterior wall's inside face,
+  // and the exterior wall runs straight through to the shared wall's far face, so the perimeter stays one line.
+  for(const X of RW){const S=X.S,m=S.length;S.forEach((a,k)=>{if(!a.cov)return;
+    const pv=X.g.closed?S[(k-1+m)%m]:S[k-1],nx=X.g.closed?S[(k+1)%m]:S[k+1];
+    if(a.cov[0]<=1&&pv&&pv!==a&&!pv.shared){const q=inter(pv.a,pv.u,a.oa,a.u);if(q){pv.iB=q;a.A=a.oa;a.capA=false}}
+    if(a.cov[1]>=a.L-1&&nx&&nx!==a&&!nx.shared){const q=inter(nx.a,nx.u,a.oa,a.u);if(q){nx.iA=q;a.B=add(a.b,a.n,a.t);a.capB=false}}
+  })}
   return RW;
 }
 // Everything drawable, in world inches. Used by the screen and by DXF export.
@@ -342,8 +356,11 @@ function prims(){
       const cuts=[];let t0=0;for(const x of gaps){if(x.s>t0+.05)cuts.push([t0,x.s]);t0=Math.max(t0,x.e)}if(t0<w.L-.05)cuts.push([t0,w.L]);
       for(const[p,q]of cuts){
         const i0=at(p),i1=at(q),o0=p<=.05?w.A:ot(p),o1=q>=w.L-.05?w.B:ot(q);
-        if(w.t>0)out.push({t:'poly',pts:[i0,i1,o1,o0],r,sg:w.sg,comp});
+        const xa=p<=.05&&w.iA,xb=q>=w.L-.05&&w.iB;
+        if(w.t>0)out.push({t:'poly',pts:[...(xa?[w.iA]:[]),i0,i1,...(xb?[w.iB]:[]),o1,o0],r,sg:w.sg,comp});
         out.push({t:'line',L:'WALLS',a:i0,b:i1,r,sg:w.sg,comp,face:1});
+        if(xa)out.push({t:'line',L:'WALLS',a:w.iA,b:i0,r,sg:w.sg,face:1});
+        if(xb)out.push({t:'line',L:'WALLS',a:i1,b:w.iB,r,sg:w.sg,face:1});
         if(w.t>0){
           out.push({t:'line',L:'WALLS',a:o0,b:o1,r,sg:w.sg,comp,face:1});
           if(p>.05||w.capA)out.push({t:'line',L:'WALLS',a:i0,b:o0,r,sg:w.sg,face:1});
@@ -378,17 +395,22 @@ function prims(){
 }
 // While a room is dragged: find the wall of another room it should sit against, and the corner to line up with.
 function snapRoom(room){
-  const tol=18/V.s,mine=wallsW(room).S;let best=null;
-  for(const r of P.rooms){if(r===room)continue;for(const a of wallsW(r).S){if(a.L<1)continue;
-    for(const b of mine){
-      if(b.L<1||dot(a.u,b.u)>-0.99||dot(a.n,b.n)>-0.99)continue;
-      const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)continue;
-      const pa=q=>dot(sub(q,a.a),a.u),b0=Math.min(pa(b.a),pa(b.b)),b1=Math.max(pa(b.a),pa(b.b));
-      if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)continue;
-      let along=0,ad=tol;for(const k of[0,a.L,pa(a.A),pa(a.B)])for(const e of[b0,b1])if(Math.abs(k-e)<ad){ad=Math.abs(k-e);along=k-e}
+  const tol=18/V.s,mineW=wallsW(room),mine=mineW.S;let best=null;
+  const nb=(X,k,dir)=>{const S=X.S,m=S.length,i=k+dir;return X.g.closed?S[(i+m)%m]:S[i]};
+  for(const r of P.rooms){if(r===room)continue;const AW=wallsW(r);AW.S.forEach((a,ka)=>{if(a.L<1)return;
+    mine.forEach((b,kb)=>{
+      if(b.L<1||dot(a.u,b.u)>-0.99||dot(a.n,b.n)>-0.99)return;
+      const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)return;
+      const pa=q=>dot(sub(q,a.a),a.u),b0=pa(b.b),b1=pa(b.a);  // b runs against a, so b.b is a's low end
+      if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)return;
+      // candidate alignments along the wall: outside faces of the neighbouring walls first (flush perimeter), then inside corners
+      const pvA=nb(AW,ka,-1),nxA=nb(AW,ka,1),pvB=nb(mineW,kb,-1),nxB=nb(mineW,kb,1),C=[];
+      if(pvA&&nxB)C.push([-pvA.t,b0-nxB.t,1]);if(nxA&&pvB)C.push([a.L+nxA.t,b1+pvB.t,1]);
+      for(const k of[0,a.L])for(const e of[b0,b1])C.push([k,e,0]);
+      let along=0,ad=tol,pref=0;for(const[k,e,o]of C){const dd=Math.abs(k-e)-(o?.01:0);if(dd<ad){ad=dd;along=k-e;pref=o}}
       const score=Math.abs(d)+(ad<tol?ad:tol*2);
-      if(!best||score<best.score)best={score,room:r,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
-    }}}
+      if(!best||score<best.score)best={score,room:r,ai:a.sg.i,bi:b.sg.i,n:a.n,t:a.t,flush:pref,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
+    })})}
   return best;
 }
 
@@ -535,7 +557,7 @@ cv.addEventListener('pointermove',e=>{
   }
   const dx=e.offsetX-gest.last[0],dy=e.offsetY-gest.last[1];gest.last=[e.offsetX,e.offsetY];gest.moved+=Math.abs(dx)+Math.abs(dy);
   if(gest.k==='op'){if(gest.moved>=4){const h=hitWall(e.offsetX,e.offsetY,60);if(h)gest.room=placeOp(gest.op,gest.room,h)}}
-  else if(gest.k==='move'){gest.raw[0]+=dx/V.s;gest.raw[1]-=dy/V.s;gest.room.x=gest.raw[0];gest.room.y=gest.raw[1];const sn=snapRoom(gest.room);gest.snapTo=sn?sn.room:null;if(sn){gest.room.x+=sn.shift[0];gest.room.y+=sn.shift[1]}}
+  else if(gest.k==='move'){gest.raw[0]+=dx/V.s;gest.raw[1]-=dy/V.s;gest.room.x=gest.raw[0];gest.room.y=gest.raw[1];const sn=snapRoom(gest.room);gest.snapTo=sn;if(sn){gest.room.x+=sn.shift[0];gest.room.y+=sn.shift[1]}}
   else{V.ox+=dx;V.oy+=dy}
   draw();
 });
@@ -543,7 +565,7 @@ function endPtr(e){
   if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(!gest||pts.size)return;
   if(gest.k==='op'){if(gest.moved<4){undo.pop();const r=roomById(gest.room);sel={room:r.id,seg:gest.op.wall};P.active=r.id}aim='wall';save();renderAll()}
-  else if(gest.k==='move'){if(gest.moved<4)undo.pop();else if(gest.snapTo)toast('Joined to '+gest.snapTo.name+': shared wall drawn once');else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2}save();renderAll()}
+  else if(gest.k==='move'){if(gest.moved<4)undo.pop();else if(gest.snapTo)joinRooms(gest.room,gest.snapTo);else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2;cleanInt()}save();renderAll()}
   else if(gest.k==='pan'&&gest.moved<8){
     const h=hitWall(e.offsetX,e.offsetY);
     selOp=null;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else sel=null;
@@ -590,7 +612,7 @@ function beep(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)()
 function setThk(v,whole){
   act(()=>{
     const r=R();
-    if(whole||!sel||sel.room!==r.id){r.thk=v;P.thk=v;r.walls.forEach(w=>delete w.thk);delete r.calcThk}
+    if(whole||!sel||sel.room!==r.id){r.thk=v;r.walls.forEach(w=>{if(!w.int)delete w.thk});delete r.calcThk}  // interior walls keep the interior setting
     else if(sel.seg<r.walls.length)r.walls[sel.seg].thk=v;else r.calcThk=v;
   });
 }
@@ -700,7 +722,8 @@ function renderAll(){
   const opts=THK.slice();if(!opts.some(o=>Math.abs(o[0]-tv)<1e-6))opts.push([tv,fmt(tv)+' custom']);
   $('thk').innerHTML=opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')+'<option value="custom">Custom…</option>';
   $('thk').value=String(opts.find(o=>Math.abs(o[0]-tv)<1e-6)[0]);
-  $('thkNote').textContent=selHere?`Only W${selHere.i+1} changes. Tap Same on all walls for the whole room.`:'Tap a wall to set it alone. Measurements stay on the inside face; thickness grows outward.';
+  for(const[id,v]of[['extT',P.extT],['intT',P.intT]]){const o=THK.slice(1);if(!o.some(x=>Math.abs(x[0]-v)<1e-6))o.push([v,fmt(v)+' custom']);$(id).innerHTML=o.map(([x,l])=>`<option value="${x}">${esc(l)}</option>`).join('');$(id).value=String(o.find(x=>Math.abs(x[0]-v)<1e-6)[0])}
+  $('thkNote').textContent=selHere?((selHere.i<r.walls.length?r.walls[selHere.i].int:r.calcInt)?'Interior wall, shared with the next room. ':'Exterior wall. ')+`Changing thickness here affects W${selHere.i+1} only.`:'Tap a wall to set it alone.';
   ['tl','ts','tr'].forEach(id=>$(id).classList.remove('on'));
   const a=Math.abs(+$('ang').value||90);$(pending===0?'ts':pending>0?'tr':'tl').classList.toggle('on',pending===0||Math.abs(pending)===a);
   const c=$('closure');
@@ -756,6 +779,8 @@ $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
 $('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
 $('lbl').onchange=e=>{P.lbl=+e.target.value;save();draw()};
 $('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';renderAll();$('mval').focus();return}setThk(+e.target.value,false)};
+$('extT').onchange=e=>act(()=>{P.extT=+e.target.value;P.rooms.forEach(r=>{r.thk=null})});
+$('intT').onchange=e=>act(()=>{P.intT=+e.target.value});
 $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
@@ -775,10 +800,21 @@ $('undo').onclick=()=>{if(!undo.length){toast('Nothing to undo');return}P=JSON.p
 $('fit').onclick=fit;
 $('moveBtn').onclick=()=>{moveMode=!moveMode;toast(moveMode?'Drag a room to place it':'Move off');renderAll()};
 $('rotBtn').onclick=()=>act(()=>{const r=R(),v=geom(r).p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}const c=[cx/v.length,cy/v.length],b=toW(r,c);r.rot=(r.rot-90+360)%360;const a=toW(r,c);r.x+=b[0]-a[0];r.y+=b[1]-a[1]});
-$('newProj').onclick=()=>ask('Start a new project?','Export this one first if you need it. Undo can bring it back.',()=>act(()=>{const t=P.thk;P=newProject();P.thk=t;fixup();sel=null;selOp=null;pending=0}));
+$('newProj').onclick=()=>ask('Start a new project?','Export this one first if you need it. Undo can bring it back.',()=>act(()=>{const e=P.extT,i=P.intT;P=newProject();P.extT=e;P.intT=i;fixup();sel=null;selOp=null;pending=0}));
 let askFn=null;function ask(t,b,fn){$('askT').textContent=t;$('askB').textContent=b;askFn=fn;$('ask').classList.add('open')}
 $('askYes').onclick=()=>{$('ask').classList.remove('open');askFn&&askFn()};$('askNo').onclick=()=>$('ask').classList.remove('open');
 
+/* ---------- joining rooms ---------- */
+const setInt=(r,i,v)=>{if(i<r.walls.length){if(v){r.walls[i].int=true}else delete r.walls[i].int}else{if(v)r.calcInt=true;else delete r.calcInt}};
+// The wall the two rooms now share becomes an interior wall; the moved room shifts so it stays tight against it.
+function joinRooms(room,sn){
+  const A=sn.room,before=thkOf(A,sn.ai);setInt(A,sn.ai,true);setInt(room,sn.bi,true);
+  if(sn.ai<A.walls.length&&A.walls[sn.ai].thk==null||sn.ai>=A.walls.length&&A.calcThk==null){const dt=before-thkOf(A,sn.ai);room.x-=sn.n[0]*dt;room.y-=sn.n[1]*dt}
+  cleanInt();
+  toast('Joined to '+A.name+(sn.flush?': outside lined up, ':': ')+'shared wall set to interior '+fmt(thkOf(A,sn.ai)));
+}
+// A wall that no longer touches another room goes back to exterior.
+function cleanInt(){for(const X of allWalls())for(const w of X.S){const i=w.sg.i,isInt=i<X.r.walls.length?X.r.walls[i].int:X.r.calcInt;if(isInt&&!w.shared)setInt(X.r,i,false)}}
 /* ---------- layout controls ---------- */
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
 $('inspClose').onclick=()=>{sel=null;selOp=null;aim='wall';renderAll()};
@@ -803,8 +839,8 @@ function dxf(){
   o.push('0','ENDSEC','0','EOF');return o.join('\r\n')+'\r\n';
 }
 function csv(){
-  const rows=[['room','wall','length_in','length','turn_deg','thickness_in','calculated','closure_error_in','ceiling_in','openings']];
-  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type} @${fmt(o.off)} w${fmt(o.w)}`).join('; ');rows.push([r.name,'W'+(s.i+1),s.len.toFixed(3),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,thkOf(r,s.i),s.computed?'yes':'',g.err!=null?g.err.toFixed(3):'',r.ceil?r.ceil.toFixed(3):'',ops])}}
+  const rows=[['room','wall','length_in','length','turn_deg','thickness_in','type','calculated','closure_error_in','ceiling_in','openings']];
+  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type} @${fmt(o.off)} w${fmt(o.w)}`).join('; ');rows.push([r.name,'W'+(s.i+1),s.len.toFixed(3),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,thkOf(r,s.i),(s.i<r.walls.length?r.walls[s.i].int:r.calcInt)?'interior':'exterior',s.computed?'yes':'',g.err!=null?g.err.toFixed(3):'',r.ceil?r.ceil.toFixed(3):'',ops])}}
   return rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n');
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
@@ -822,7 +858,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 
 if(!navigator.bluetooth)$('btNote').textContent='No Bluetooth in this browser. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';
 renderAll();requestAnimationFrame(()=>{resize();fit()});
-window.__fm={get P(){return P},allWalls,prims,snapRoom,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
