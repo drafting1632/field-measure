@@ -93,7 +93,7 @@ header .pill{margin-left:auto}
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v10</small></h1>
+  <h1>Field Measure <small>v11</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
@@ -292,7 +292,15 @@ function geom(r){
 }
 function toW(r,[x,y]){const c=Math.cos(rad(r.rot)),s=Math.sin(rad(r.rot));return[r.x+x*c-y*s,r.y+x*s+y*c]}
 // Wall thickness: a wall's own setting, else interior (walls shared with another room), else the room's, else the project exterior.
-function thkOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return t;if(w?w.int:r.calcInt)return P.intT;return r.thk??P.extT}
+function wpoly(r){const g=geom(r);return(g.closed?g.verts:g.p).map(q=>toW(r,q))}
+function inPoly(p,v){let inside=false;for(let i=0,j=v.length-1;i<v.length;j=i++){if((v[i][1]>p[1])!==(v[j][1]>p[1])&&p[0]<(v[j][0]-v[i][0])*(p[1]-v[i][1])/(v[j][1]-v[i][1])+v[i][0])inside=!inside}return inside}
+// A room drawn inside another (a closet in a bedroom): its centre lies inside a bigger closed room.
+function parentOf(r){
+  const g=geom(r);if(!g.closed)return null;const v=wpoly(r),c=v.reduce((s,q)=>[s[0]+q[0]/v.length,s[1]+q[1]/v.length],[0,0]);
+  let best=null;for(const o of P.rooms){if(o===r)continue;const go=geom(o);if(!go.closed||go.area<=g.area)continue;if(inPoly(c,wpoly(o))&&(!best||go.area<geom(best).area))best=o}
+  return best;
+}
+function thkOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return t;if(w?w.int:r.calcInt)return P.intT;return r.thk??(parentOf(r)?P.intT:P.extT)}  // a room inside a room gets interior partitions
 function inter(p1,u1,p2,u2){const c=u1[0]*u2[1]-u1[1]*u2[0];if(Math.abs(c)<1e-9)return null;const s=((p2[0]-p1[0])*u2[1]-(p2[1]-p1[1])*u2[0])/c;return add(p1,u1,s)}
 // Walls in world inches: interior face a→b, outward normal n, thickness t, mitered outer corners A,B.
 function wallsW(r){
@@ -319,6 +327,15 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 // openings are cut through both, and the later room's walls butt into the shared wall instead of mitring.
 function allWalls(){
   const RW=P.rooms.map(r=>{const x=wallsW(r);x.r=r;x.S.forEach(w=>{w.cover=[];w.foreign=[];w.shared=false});return x});
+  // a closet's wall that sits on its parent room's inside face is the parent's wall: the closet draws nothing there
+  RW.forEach((Y,j)=>{const par=parentOf(Y.r);if(!par)return;const i=P.rooms.indexOf(par),X=RW[i];
+    for(const b of Y.S)for(const a of X.S){
+      if(a.L<1||b.L<1||dot(a.u,b.u)<0.999||Math.abs(dot(sub(b.a,a.a),a.n))>0.75)continue;
+      const pa=q=>dot(sub(q,a.a),a.u),pb=t=>dot(sub(add(a.a,a.u,t),b.a),b.u);
+      const lo=Math.max(Math.min(pa(b.a),pa(b.b)),0),hi=Math.min(Math.max(pa(b.a),pa(b.b)),a.L);if(hi-lo<1)continue;
+      b.cover.push({s:clamp(pb(lo),0,b.L),e:clamp(pb(hi),0,b.L),t:a.t});b.shared=true;
+      for(const o of Y.r.ops)if(o.wall===b.sg.i){const{s,e}=opSpan(b,o);a.foreign.push({s:clamp(pa(add(b.a,b.u,s)),0,a.L),e:clamp(pa(add(b.a,b.u,e)),0,a.L)})}
+    }});
   for(let j=1;j<RW.length;j++)for(const b of RW[j].S)for(let i=0;i<j;i++)for(const a of RW[i].S){
     if(a.L<1||b.L<1||a.t<=0||dot(a.u,b.u)>-0.999||dot(a.n,b.n)>-0.999)continue;
     if(Math.abs(dot(sub(b.a,a.oa),a.n))>0.75)continue;
@@ -347,7 +364,8 @@ function allWalls(){
 // Everything drawable, in world inches. Used by the screen and by DXF export.
 function prims(){
   const out=[];
-  for(const{r,g,S}of allWalls()){
+  const RWs=allWalls();
+  for(const{r,g,S}of RWs){
     for(const w of S){
       if(w.L<1e-6)continue;
       const asm=w.sg.i<r.walls.length&&!!r.walls[w.sg.i].assumed,comp=!!w.sg.computed||asm,at=d=>add(w.a,w.u,d),ot=d=>add(at(d),w.n,w.t);
@@ -387,7 +405,8 @@ function prims(){
     if(r.walls.length){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
       const c=toW(r,[cx/v.length,cy/v.length]),wv=v.map(q=>toW(r,q)),xs=wv.map(q=>q[0]),ys=wv.map(q=>q[1]),bw=Math.max(...xs)-Math.min(...xs),bh=Math.max(...ys)-Math.min(...ys);
-      out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:r.name+(g.closed?'  '+(g.area/144).toFixed(0)+' sf':''),r});
+      let net=g.area,kids=0;for(const X of RWs)if(X.r!==r&&parentOf(X.r)===r){kids++;net-=X.g.area;for(const w of X.S){const cov=w.cover.reduce((s,c)=>s+(c.e-c.s),0);net-=Math.max(0,w.L-cov)*w.t}}
+      out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:r.name+(g.closed?'  '+(net/144).toFixed(0)+' sf'+(kids?' net':''):''),r});
       if(r.ceil)out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:'Clg '+fmt(r.ceil),r,small:true});
     }
   }
@@ -400,7 +419,7 @@ function snapRoom(room){
   for(const r of P.rooms){if(r===room)continue;const AW=wallsW(r);AW.S.forEach((a,ka)=>{if(a.L<1)return;
     mine.forEach((b,kb)=>{
       if(b.L<1||dot(a.u,b.u)>-0.99||dot(a.n,b.n)>-0.99)return;
-      const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)return;
+      const d=dot(sub(b.a,a.oa),a.n);if(Math.abs(d)>tol)return;  // back to back: b's inside face on a's outside face
       const pa=q=>dot(sub(q,a.a),a.u),b0=pa(b.b),b1=pa(b.a);  // b runs against a, so b.b is a's low end
       if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)return;
       // candidate alignments along the wall: outside faces of the neighbouring walls first (flush perimeter), then inside corners
@@ -411,6 +430,17 @@ function snapRoom(room){
       const score=Math.abs(d)+(ad<tol?ad:tol*2);
       if(!best||score<best.score)best={score,room:r,ai:a.sg.i,bi:b.sg.i,n:a.n,t:a.t,flush:pref,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
     })})}
+  // inside: a closet wall on the room's inside face, lined up with the room's inside corners
+  for(const r of P.rooms){if(r===room)continue;if(geom(r).area<=geom(room).area)continue;for(const a of wallsW(r).S){if(a.L<1)continue;
+    for(const b of mine){
+      if(b.L<1||dot(a.u,b.u)<0.99)continue;
+      const d=dot(sub(b.a,a.a),a.n);if(Math.abs(d)>tol)continue;
+      const pa=q=>dot(sub(q,a.a),a.u),b0=pa(b.a),b1=pa(b.b);
+      if(Math.min(b1,a.L)-Math.max(b0,0)<-tol)continue;
+      let along=0,ad=tol;for(const k of[0,a.L])for(const e of[b0,b1])if(Math.abs(k-e)<ad){ad=Math.abs(k-e);along=k-e}
+      const score=Math.abs(d)+(ad<tol?ad:tol*2)-.001;
+      if(!best||score<best.score)best={score,room:r,inside:true,shift:[-d*a.n[0]+along*a.u[0],-d*a.n[1]+along*a.u[1]]};
+    }}}
   return best;
 }
 
@@ -463,7 +493,8 @@ function draw(){
       const m=sc(q.mid),off=q.th*V.s+fs*.9+Math.abs(q.n[0])*(tw/2+fs*.3)+Math.abs(q.n[1])*fs*.8;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW,fs);
     }else if(q.t==='text'){
       const p=sc(q.p),fs=q.small?LP.small:LP.name;ctx.font=(q.small?'400 ':'600 ')+fs.toFixed(1)+'px'+FONT;
-      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s))continue;  // room too small on screen for its namectx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]+(q.small?LP.name*.6+fs*.6:0));
+      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s))continue;  // room too small on screen for its name
+      ctx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]+(q.small?LP.name*.6+fs*.6:0));
     }
   }
   // live dimensions for the opening being placed or edited
@@ -520,11 +551,8 @@ function hitOp(sx,sy){
 }
 function hitRoom(sx,sy){
   const p=ws([sx,sy]);
-  for(const r of[...P.rooms].reverse()){
-    const g=geom(r),v=(g.closed?g.verts:g.p).map(q=>toW(r,q));let inside=false;
-    for(let i=0,j=v.length-1;i<v.length;j=i++){if((v[i][1]>p[1])!==(v[j][1]>p[1])&&p[0]<(v[j][0]-v[i][0])*(p[1]-v[i][1])/(v[j][1]-v[i][1])+v[i][0])inside=!inside}
-    if(inside)return r;
-  }
+  let best=null;for(const r of P.rooms){if(inPoly(p,wpoly(r))&&(!best||geom(r).area<geom(best).area))best=r}
+  if(best)return best;
   const h=hitWall(sx,sy);return h?roomById(h.room):null;
 }
 // Put an opening on wall h, centred on the finger; snaps to 1/2" and to the wall's centre.
@@ -808,6 +836,7 @@ $('askYes').onclick=()=>{$('ask').classList.remove('open');askFn&&askFn()};$('as
 const setInt=(r,i,v)=>{if(i<r.walls.length){if(v){r.walls[i].int=true}else delete r.walls[i].int}else{if(v)r.calcInt=true;else delete r.calcInt}};
 // The wall the two rooms now share becomes an interior wall; the moved room shifts so it stays tight against it.
 function joinRooms(room,sn){
+  if(sn.inside){cleanInt();toast('Placed inside '+sn.room.name+': its free walls are interior '+fmt(P.intT));return}
   const A=sn.room,before=thkOf(A,sn.ai);setInt(A,sn.ai,true);setInt(room,sn.bi,true);
   if(sn.ai<A.walls.length&&A.walls[sn.ai].thk==null||sn.ai>=A.walls.length&&A.calcThk==null){const dt=before-thkOf(A,sn.ai);room.x-=sn.n[0]*dt;room.y-=sn.n[1]*dt}
   cleanInt();
