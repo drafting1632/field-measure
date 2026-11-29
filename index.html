@@ -23,7 +23,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-are
 header h1{font-size:17px;margin:0 8px 0 0;white-space:nowrap}
 header h1 small{font-weight:400;color:var(--mute)}
 #pname{flex:1 1 160px;max-width:320px}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:calc(100% - 61px)}
+
 .plan{position:relative;overflow:hidden;touch-action:none}
 .plan canvas{position:absolute;inset:0;width:100%;height:100%}
 aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:max(16px,env(safe-area-inset-bottom))}
@@ -85,19 +85,28 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 .tabs button.on{color:var(--ink);border-bottom-color:var(--laser);background:none}
 header .pill{margin-left:auto}
 @media(max-width:600px){.b{min-width:54px}.b span{font-size:11px}.readout .big{font-size:26px}.tools button{padding:0 10px}}
+.app{display:block;height:calc(100% - 61px)}
+.plan{height:100%}
+aside{position:fixed;top:0;right:0;bottom:0;width:min(390px,92vw);transform:translateX(105%);transition:transform .22s ease;z-index:8;box-shadow:-12px 0 40px rgba(0,0,0,.18);padding-top:env(safe-area-inset-top)}
+aside.open{transform:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:7}
+.drawer-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
+.drawer-h b{font-size:17px}
+#menuBtn{font-size:22px;min-width:48px}
+.linkbtn{background:none;border:0;padding:0;min-height:34px;color:var(--mute);font-size:14px;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 #toast.show{opacity:1}
-@media(max-width:820px){body{overflow:auto}.app{display:block;height:auto}.plan{height:58vh}aside{border-left:0}}
+
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v11</small></h1>
-  <input id="pname" aria-label="Project name" placeholder="Project name">
+  <h1>Field Measure <small>v12</small></h1>
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
-  <button id="exportBtn">Export</button>
+  <button id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer">☰</button>
 </header>
 <div class="app">
   <div class="plan" id="plan">
@@ -105,15 +114,23 @@ header .pill{margin-left:auto}
     <div class="readout" id="readout">
       <div class="big" id="last">—</div>
       <div class="target" id="target"></div>
+      <form class="row" id="manual" autocomplete="off" hidden>
+        <input id="mval" placeholder="12' 6 1/2&quot; or 3.81m" aria-label="Type a measurement" style="flex:1 1 150px">
+        <button type="submit">Enter</button>
+      </form>
+      <button class="linkbtn" id="typeBtn" type="button">⌨ Type a measurement</button>
       <p class="note" id="btNote" style="margin:4px 0 0"></p>
     </div>
-    <div class="tools">
-      <button id="fit">⤢ Fit</button>
-      <button id="moveBtn">✥ Move</button>
-      <button id="rotBtn">⟳ Rotate</button>
-    </div>
+    <div class="tools"><button id="fit">⤢ Fit</button></div>
     <div class="insp" id="insp" hidden>
       <div class="insp-h"><b id="opTitle"></b><button class="x" id="inspClose" aria-label="Close">×</button></div>
+      <div id="roomEdit">
+        <div class="row"><input id="rname" aria-label="Room name" style="flex:1 1 140px;font-weight:600"></div>
+        <div class="row"><button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button><button id="rotBtn">⟳ Rotate 90°</button></div>
+        <div class="row"><button id="closeWall">Close with new wall</button><button id="reopen">Reopen</button></div>
+        <div class="row"><button class="danger" id="delRoom">Delete room</button></div>
+        <p class="note" id="closure"></p>
+      </div>
       <div id="wallEdit">
         <div class="row"><label for="wLen" class="target" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 100px"><button class="field" data-f="wlen" id="f-wlen" style="min-width:0"><span>Laser</span><b>◎ Shoot</b></button></div>
         <div class="row"><label for="thk" class="target" style="width:76px">Thickness</label><select id="thk" style="flex:1 1 120px"></select></div>
@@ -133,35 +150,34 @@ header .pill{margin-left:auto}
       <p class="note" id="opNote"></p>
     </div>
     <div class="bar" id="bar">
-      <div class="grp"><button id="shootBtn" class="b shoot" disabled aria-label="Take a measurement">◉<span>Shoot</span></button></div>
-      <div class="grp"><button id="tl" class="b">↰<span>Left</span></button><button id="ts" class="b">↑<span>Straight</span></button><button id="tr" class="b">↱<span>Right</span></button></div>
-      <div class="grp"><button id="palDoor" class="b pal" aria-label="Drag a door onto a wall">▭<span>Door</span></button><button id="palWin" class="b pal" aria-label="Drag a window onto a wall">▤<span>Window</span></button></div>
-      <div class="grp"><button id="barClose" class="b">⬚<span>Close room</span></button><button id="undo" class="b">↶<span>Undo</span></button></div>
+      <button id="shootBtn" class="b shoot" disabled aria-label="Take a measurement">◉<span>Shoot</span></button>
+      <button id="turnBtn" class="b" aria-label="Change the next corner">↱<span>Right</span></button>
+      <button id="palDoor" class="b pal" aria-label="Drag a door onto a wall">▭<span>Door</span></button>
+      <button id="palWin" class="b pal" aria-label="Drag a window onto a wall">▤<span>Window</span></button>
+      <button id="barClose" class="b">⬚<span>Close room</span></button>
+      <button id="undo" class="b">↶<span>Undo</span></button>
     </div>
   </div>
-  <aside>
-    <form class="row" id="manual" autocomplete="off" style="padding:12px 16px 0">
-      <input id="mval" placeholder="Type: 12' 6 1/2&quot; or 3.81m" aria-label="Type a measurement" style="flex:1 1 150px">
-      <button type="submit">Enter</button>
-    </form>
-    <nav class="tabs" role="tablist">
-      <button data-tab="room" class="on" role="tab">Room</button><button data-tab="walls" role="tab">Walls</button><button data-tab="proj" role="tab">Project</button>
-    </nav>
-    <div id="tab-room">
-      <section>
-        <div class="chips" id="rooms"></div>
-        <div class="row"><input id="rname" aria-label="Room name" style="flex:1 1 140px"><button id="addRoom">+ Room</button></div>
-        <p class="note" id="closure"></p>
-        <div class="row"><button id="closeAdj">Close room</button><button id="closeWall">Close with new wall</button><button id="reopen">Reopen</button></div>
-        <div class="row"><button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button><button class="danger" id="delRoom">Delete room</button></div>
-      </section>
-      <section>
-        <h2>Corners</h2>
-        <div class="row"><label for="auto" class="target">After each wall</label><select id="auto"><option value="90">turn right</option><option value="-90">turn left</option><option value="0">go straight</option></select></div>
-        <div class="row"><label for="ang" class="target">Corner angle</label><input id="ang" type="number" inputmode="decimal" value="90" style="width:84px">°<span class="note" style="margin:0">for bays use 45</span></div>
-      </section>
-    </div>
-    <div id="tab-walls" hidden>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside id="drawer" aria-label="Menu" aria-hidden="true">
+  <div class="drawer-h"><b>Menu</b><button class="x" id="menuClose" aria-label="Close menu">×</button></div>
+  <nav class="tabs" role="tablist">
+    <button data-tab="room" class="on" role="tab">Rooms</button><button data-tab="walls" role="tab">Walls</button><button data-tab="proj" role="tab">Project</button>
+  </nav>
+  <div id="tab-room">
+    <section>
+      <div class="chips" id="rooms"></div>
+      <div class="row"><button id="addRoom">+ Room</button></div>
+      <p class="note">On the plan: tap a room's name to edit it, drag the name to move the room.</p>
+    </section>
+    <section>
+      <h2>Corners</h2>
+      <div class="row"><label for="auto" class="target">After each wall</label><select id="auto"><option value="90">turn right</option><option value="-90">turn left</option><option value="0">go straight</option></select></div>
+      <div class="row"><label for="ang" class="target">Corner angle</label><input id="ang" type="number" inputmode="decimal" value="90" style="width:84px">°<span class="note" style="margin:0">for bays use 45</span></div>
+    </section>
+  </div>
+  <div id="tab-walls" hidden>
       <section>
         <h2>Wall types</h2>
         <div class="row"><label for="extT" class="target" style="width:74px">Exterior</label><select id="extT" style="flex:1 1 160px"></select></div>
@@ -178,12 +194,15 @@ header .pill{margin-left:auto}
         <p class="note">Drag Door or Window from the bottom bar onto a wall. Drag an opening to slide it, tap it to edit.</p>
       </section>
     </div>
-    <div id="tab-proj" hidden>
-      <section>
-        <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><label for="lbl" class="target">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select><button id="newProj" class="danger">New project</button></div>
-        <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
-      </section>
-      <section>
+  <div id="tab-proj" hidden>
+    <section>
+      <div class="row"><input id="pname" aria-label="Project name" placeholder="Project name" style="flex:1 1 200px"></div>
+      <div class="row"><button id="exportBtn" class="primary">Export for Revit…</button></div>
+      <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><label for="lbl" class="target">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select></div>
+      <div class="row"><button id="newProj" class="danger">New project</button></div>
+      <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
+    </section>
+    <section>
         <h2>Laser troubleshooting</h2>
         <div id="diag">
           <b id="diagSum" style="display:block;font-size:15px">Laser data: 0 packets received</b>
@@ -191,9 +210,8 @@ header .pill{margin-left:auto}
           <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
         </div>
       </section>
-    </div>
-  </aside>
-</div>
+  </div>
+</aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
   <div class="card">
@@ -259,7 +277,7 @@ let sel=null;            // selected wall {room, seg}
 let selOp=null;          // selected opening {room, id}
 let pending=0;           // turn before next wall, degrees, + = right (first wall: start direction)
 let aim='wall';          // where the next shot goes: wall | off | w | ceil | thk
-let moveMode=false;
+let moveMode=false,roomCard=false,labelHits=[];
 const undo=[];
 const R=()=>P.rooms.find(r=>r.id===P.active)||P.rooms[0];
 const roomById=id=>P.rooms.find(r=>r.id===id);
@@ -471,7 +489,7 @@ function draw(){
     for(let y=V.oy%px;y<H;y+=px){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5)}
     ctx.stroke();
   }
-  const cur=R(),so=getOp(),all=prims(),LP=lblPx();
+  const cur=R(),so=getOp(),all=prims(),LP=lblPx();labelHits=[];
   const isSelW=q=>sel&&q.sg&&sel.room===q.r.id&&sel.seg===q.sg.i;
   for(const q of all)if(q.t==='poly'){
     ctx.beginPath();q.pts.forEach((p,i)=>{const s=sc(p);i?ctx.lineTo(...s):ctx.moveTo(...s)});ctx.closePath();
@@ -493,7 +511,12 @@ function draw(){
       const m=sc(q.mid),off=q.th*V.s+fs*.9+Math.abs(q.n[0])*(tw/2+fs*.3)+Math.abs(q.n[1])*fs*.8;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW,fs);
     }else if(q.t==='text'){
       const p=sc(q.p),fs=q.small?LP.small:LP.name;ctx.font=(q.small?'400 ':'600 ')+fs.toFixed(1)+'px'+FONT;
-      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s))continue;  // room too small on screen for its name
+      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s)){  // room too small for its name: draw a handle
+        if(q.small)continue;const R0=13,on=roomCard&&q.r.id===cur.id;ctx.beginPath();ctx.arc(p[0],p[1],R0,0,7);ctx.fillStyle=css('--panel');ctx.fill();ctx.strokeStyle=on?laser:css('--line');ctx.lineWidth=on?2:1;ctx.stroke();
+        ctx.font='700 13px'+FONT;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText((q.r.name.trim()[0]||'?').toUpperCase(),p[0],p[1]);labelHits.push({r:q.r,x0:p[0]-R0,y0:p[1]-R0,x1:p[0]+R0,y1:p[1]+R0});continue}
+      if(!q.small){const tw=ctx.measureText(q.txt).width,pw=tw+fs*.9,ph=fs*1.55,x0=p[0]-pw/2,y0=p[1]-ph/2,on=roomCard&&q.r.id===cur.id;
+        ctx.fillStyle=css('--panel');ctx.globalAlpha=.9;ctx.beginPath();ctx.roundRect?ctx.roundRect(x0,y0,pw,ph,ph/2):ctx.rect(x0,y0,pw,ph);ctx.fill();ctx.globalAlpha=1;
+        ctx.strokeStyle=on?laser:css('--line');ctx.lineWidth=on?2:1;ctx.stroke();labelHits.push({r:q.r,x0,y0,x1:x0+pw,y1:y0+ph})}
       ctx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]+(q.small?LP.name*.6+fs*.6:0));
     }
   }
@@ -572,7 +595,8 @@ cv.addEventListener('pointerdown',e=>{
   if(pts.size===1){
     const ho=hitOp(e.offsetX,e.offsetY);
     if(ho){snap();selOp={room:ho.room,id:ho.op.id};gest={k:'op',op:ho.op,room:ho.room,last:[e.offsetX,e.offsetY],moved:0};draw();return}
-    const room=moveMode?hitRoom(e.offsetX,e.offsetY):null;
+    const lh=[...labelHits].reverse().find(h=>e.offsetX>=h.x0&&e.offsetX<=h.x1&&e.offsetY>=h.y0&&e.offsetY<=h.y1);
+    const room=lh?lh.r:moveMode?hitRoom(e.offsetX,e.offsetY):null;
     if(room){snap();P.active=room.id}
     gest={k:room?'move':'pan',room,raw:room?[room.x,room.y]:null,last:[e.offsetX,e.offsetY],moved:0};
   }else if(pts.size===2){const[a,b]=[...pts.values()];if(gest&&gest.k!=='pan'&&gest.moved<4)undo.pop();gest={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],moved:99}}
@@ -593,10 +617,10 @@ function endPtr(e){
   if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
   if(!gest||pts.size)return;
   if(gest.k==='op'){if(gest.moved<4){undo.pop();const r=roomById(gest.room);sel={room:r.id,seg:gest.op.wall};P.active=r.id}aim='wall';save();renderAll()}
-  else if(gest.k==='move'){if(gest.moved<4)undo.pop();else if(gest.snapTo)joinRooms(gest.room,gest.snapTo);else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2;cleanInt()}save();renderAll()}
+  else if(gest.k==='move'){if(gest.moved<4){undo.pop();roomCard=true;sel=null;selOp=null;aim='wall';resetTurn()}else if(gest.snapTo)joinRooms(gest.room,gest.snapTo);else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2;cleanInt()}save();renderAll()}
   else if(gest.k==='pan'&&gest.moved<8){
     const h=hitWall(e.offsetX,e.offsetY);
-    selOp=null;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else sel=null;
+    selOp=null;roomCard=false;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else sel=null;
     renderAll();
   }
   gest=null;
@@ -752,18 +776,18 @@ function renderAll(){
   $('thk').value=String(opts.find(o=>Math.abs(o[0]-tv)<1e-6)[0]);
   for(const[id,v]of[['extT',P.extT],['intT',P.intT]]){const o=THK.slice(1);if(!o.some(x=>Math.abs(x[0]-v)<1e-6))o.push([v,fmt(v)+' custom']);$(id).innerHTML=o.map(([x,l])=>`<option value="${x}">${esc(l)}</option>`).join('');$(id).value=String(o.find(x=>Math.abs(x[0]-v)<1e-6)[0])}
   $('thkNote').textContent=selHere?((selHere.i<r.walls.length?r.walls[selHere.i].int:r.calcInt)?'Interior wall, shared with the next room. ':'Exterior wall. ')+`Changing thickness here affects W${selHere.i+1} only.`:'Tap a wall to set it alone.';
-  ['tl','ts','tr'].forEach(id=>$(id).classList.remove('on'));
-  const a=Math.abs(+$('ang').value||90);$(pending===0?'ts':pending>0?'tr':'tl').classList.toggle('on',pending===0||Math.abs(pending)===a);
   const c=$('closure');
   const asmN=r.walls.filter(w=>w.assumed).length;
   if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed). Tap one and shoot it to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${(g.area/144).toFixed(1)} sf.`;
   else if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${(g.area/144).toFixed(1)} sf.`}
   else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${(g.area/144).toFixed(1)} sf.`;
   else c.textContent=r.walls.length===2?'Square room? Tap Close room now: the other two walls are copied from these.':r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
-  $('closeAdj').disabled=g.closed||r.walls.length<2;$('closeAdj').textContent=r.walls.length===2?'Close as rectangle':'Close room';$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
+$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
   // inspector card on the plan: the tapped wall or opening
   const selSeg=selHere&&segs.find(x=>x.i===selHere.i);
-  $('insp').hidden=!(so||selSeg);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;
+  const rc=roomCard&&!so&&!selSeg;
+  $('insp').hidden=!(so||selSeg||rc);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;$('roomEdit').hidden=!rc;
+  if(rc){$('opTitle').textContent='Room';$('opNote').textContent=''}
   if(so){
     $('opTitle').textContent=(so.op.type==='door'?'Door':'Window')+' · '+so.r.name+' W'+(so.op.wall+1);
     $('offV').textContent=fmt(so.op.off);$('wV').textContent=fmt(so.op.w);
@@ -781,17 +805,15 @@ function renderAll(){
   document.querySelectorAll('.field').forEach(f=>f.classList.toggle('aim',f.dataset.f===aim));
   const names={wall:g.closed?'nothing. Room closed, tap New room':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',wlen:sel?'W'+(sel.seg+1)+' length':'wall length',thk:'Wall thickness (type it below)'};
   $('target').innerHTML='Next shot goes to <b>'+esc(names[aim])+'</b>';
-  $('moveBtn').classList.toggle('on',moveMode);
-  const ang=Math.abs(+$('ang').value||90),as=ang===90?'':' '+ang+'°';
-  ['tl','ts','tr'].forEach(id=>{$(id).disabled=g.closed;if(g.closed)$(id).classList.remove('on')});
-  $('tl').lastChild.textContent='Left'+as;$('tr').lastChild.textContent='Right'+as;
+  const ang=Math.abs(pending)||Math.abs(+$('ang').value||90),as=ang===90?'':' '+ang+'°',tb=$('turnBtn');
+  tb.disabled=g.closed;tb.firstChild.textContent=pending>0?'↱':pending<0?'↰':'↑';tb.lastChild.textContent=pending>0?'Right'+as:pending<0?'Left'+as:'Straight';
   const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<2;bc.lastChild.textContent=g.closed?'New room':'Close room';bc.firstChild.textContent=g.closed?'+':'⬚';
   draw();
 }
-$('rooms').onclick=e=>{const b=e.target.closest('[data-room]');if(b){P.active=b.dataset.room;sel=null;selOp=null;aim='wall';resetTurn();save();renderAll()}};
+$('rooms').onclick=e=>{const b=e.target.closest('[data-room]');if(b){P.active=b.dataset.room;sel=null;selOp=null;roomCard=true;aim='wall';resetTurn();save();menu(false);renderAll()}};
 $('walls').onclick=e=>{
   const s=e.target.closest('[data-sel]'),d=e.target.closest('[data-del]');
-  if(s){sel={room:R().id,seg:+s.dataset.sel};selOp=null;renderAll()}
+  if(s){sel={room:R().id,seg:+s.dataset.sel};selOp=null;roomCard=false;menu(false);renderAll()}
   if(d){const i=+d.dataset.del;act(()=>{const r=R();r.walls.splice(i,1);r.ops=r.ops.filter(o=>o.wall!==i).map(o=>o.wall>i?{...o,wall:o.wall-1}:o);if(r.walls.length<3)r.closed=null;sel=null;selOp=null})}
 };
 $('walls').addEventListener('change',e=>{const i=e.target.dataset.len;if(i==null)return;const v=parseLen(e.target.value);if(v)act(()=>{const w=R().walls[+i];w.len=v;delete w.assumed});else{toast('Could not read that length');renderAll()}});
@@ -800,8 +822,8 @@ $('ops').onclick=e=>{
   if(d)act(()=>{r.ops=r.ops.filter(o=>o.id!==d.dataset.delop);if(selOp&&selOp.id===d.dataset.delop)selOp=null});
   else if(s){selOp={room:r.id,id:s.dataset.op};renderAll()}
 };
-function setTurn(sign){const a=Math.abs(+$('ang').value||90);pending=sign*a;renderAll()}
-$('tl').onclick=()=>setTurn(-1);$('tr').onclick=()=>setTurn(1);$('ts').onclick=()=>setTurn(0);
+// one Turn button: right → left → straight → right…
+$('turnBtn').onclick=()=>{const a=Math.abs(+$('ang').value||90);pending=pending>0?-a:pending<0?0:a;renderAll()};
 $('ang').onchange=()=>{if(pending)pending=Math.sign(pending)*Math.abs(+$('ang').value||90);renderAll()};
 $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
 $('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
@@ -812,8 +834,8 @@ $('intT').onchange=e=>act(()=>{P.intT=+e.target.value});
 $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
-$('addRoom').onclick=()=>act(()=>{const b=bbox(),has=P.rooms.some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;aim='wall';pending=0});
-$('closeAdj').onclick=()=>closeRoom(R());
+$('rname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('addRoom').onclick=()=>{menu(false);act(()=>{const b=bbox(),has=P.rooms.some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;roomCard=false;aim='wall';pending=0})};
 $('closeWall').onclick=()=>act(()=>{R().closed='wall'});
 $('reopen').onclick=()=>act(()=>{const r=R();r.closed=null;while(r.walls.length&&r.walls[r.walls.length-1].assumed)r.walls.pop();r.ops=r.ops.filter(o=>o.wall<r.walls.length);sel=null;selOp=null;pending=P.auto});
 $('delRoom').onclick=()=>ask('Delete '+R().name+'?','Its walls and openings go too. Undo brings it back.',()=>act(()=>{P.rooms=P.rooms.filter(r=>r.id!==P.active);if(!P.rooms.length)P.rooms.push(newRoom('Room 1'));P.active=P.rooms[0].id;sel=null;selOp=null}));
@@ -826,7 +848,7 @@ $('opDel').onclick=()=>opAct((o,r)=>{r.ops=r.ops.filter(x=>x!==o);selOp=null});
 $('manual').onsubmit=e=>{e.preventDefault();const v=parseLen($('mval').value,aim==='thk');if(v==null){toast('Try 12\' 6 1/2" or 3.81m');return}$('mval').value='';reading(v,'typed')};
 $('undo').onclick=()=>{if(!undo.length){toast('Nothing to undo');return}P=JSON.parse(undo.pop());sel=null;selOp=null;resetTurn();save();renderAll()};
 $('fit').onclick=fit;
-$('moveBtn').onclick=()=>{moveMode=!moveMode;toast(moveMode?'Drag a room to place it':'Move off');renderAll()};
+
 $('rotBtn').onclick=()=>act(()=>{const r=R(),v=geom(r).p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}const c=[cx/v.length,cy/v.length],b=toW(r,c);r.rot=(r.rot-90+360)%360;const a=toW(r,c);r.x+=b[0]-a[0];r.y+=b[1]-a[1]});
 $('newProj').onclick=()=>ask('Start a new project?','Export this one first if you need it. Undo can bring it back.',()=>act(()=>{const e=P.extT,i=P.intT;P=newProject();P.extT=e;P.intT=i;fixup();sel=null;selOp=null;pending=0}));
 let askFn=null;function ask(t,b,fn){$('askT').textContent=t;$('askB').textContent=b;askFn=fn;$('ask').classList.add('open')}
@@ -846,11 +868,16 @@ function joinRooms(room,sn){
 function cleanInt(){for(const X of allWalls())for(const w of X.S){const i=w.sg.i,isInt=i<X.r.walls.length?X.r.walls[i].int:X.r.calcInt;if(isInt&&!w.shared)setInt(X.r,i,false)}}
 /* ---------- layout controls ---------- */
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
-$('inspClose').onclick=()=>{sel=null;selOp=null;aim='wall';renderAll()};
+$('inspClose').onclick=()=>{sel=null;selOp=null;roomCard=false;aim='wall';renderAll()};
+// menu drawer
+const menu=open=>{$('drawer').classList.toggle('open',open);$('scrim').hidden=!open;$('menuBtn').setAttribute('aria-expanded',open);$('drawer').setAttribute('aria-hidden',!open)};
+$('menuBtn').onclick=()=>menu(true);$('menuClose').onclick=$('scrim').onclick=()=>menu(false);
+$('typeBtn').onclick=()=>{const f=$('manual');f.hidden=!f.hidden;$('typeBtn').hidden=!f.hidden;if(!f.hidden)$('mval').focus()};
 // Two shots = length and width: the opposite walls are copied (parallelogram rule, a rectangle at 90°).
 function closeRoom(r){
   if(r.walls.length===2)act(()=>{const a=r.walls[1].turn||P.auto||90;r.walls.push({len:r.walls[0].len,turn:180-a,assumed:true},{len:r.walls[1].len,turn:a,assumed:true});r.closed='adjust';sel=null});
   else if(r.walls.length>=3)act(()=>{r.closed='adjust'});
+  const g=geom(r);if(g.closed)toast(r.walls.some(w=>w.assumed)?'Closed as a rectangle from 2 shots':'Closed. Off by '+fmt(g.err||0)+(g.err<=1?', good':g.err<=3?', acceptable':', check a wall'));
 }
 $('barClose').onclick=()=>{const r=R();if(geom(r).closed)$('addRoom').click();else closeRoom(r)};
 $('wLen').onchange=e=>{if(!sel)return;const v=parseLen(e.target.value);if(v&&sel.seg<R().walls.length)act(()=>{const w=R().walls[sel.seg];w.len=v;delete w.assumed});else{toast('Could not read that length');renderAll()}};
@@ -878,7 +905,7 @@ async function deliver(name,text,type){
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
 }
-$('exportBtn').onclick=()=>$('sheet').classList.add('open');$('xClose').onclick=()=>$('sheet').classList.remove('open');
+$('exportBtn').onclick=()=>{menu(false);$('sheet').classList.add('open')};$('xClose').onclick=()=>$('sheet').classList.remove('open');
 $('xDxf').onclick=()=>deliver(fname('.dxf'),dxf(),'application/dxf');
 $('xCsv').onclick=()=>deliver(fname('.csv'),csv(),'text/csv');
 $('xJson').onclick=()=>deliver(fname('.json'),JSON.stringify(P,null,1),'application/json');
@@ -887,7 +914,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 
 if(!navigator.bluetooth)$('btNote').textContent='No Bluetooth in this browser. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';
 renderAll();requestAnimationFrame(()=>{resize();fit()});
-window.__fm={get P(){return P},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
