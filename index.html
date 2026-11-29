@@ -76,7 +76,7 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>· 1632 Drafting · v4</small></h1>
+  <h1>Field Measure <small>· 1632 Drafting · v5</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <button id="undo">Undo</button>
   <button id="fit">Fit</button>
@@ -567,8 +567,8 @@ function reading(inches,src){
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
 function parsePacket(u){
-  // C0 55 10 <status> .. .. .. <float32 LE metres at byte 7>. Status 02 = no valid reading.
-  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10||u[3]===0x02)return null;
+  // Pushed result: C0 55 10 06 <laser> <counter> 00 <float32 LE metres> ... CRC. 02 = laser state, FE = failed.
+  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10||u[3]!==0x06)return null;
   const m=new DataView(u.buffer,u.byteOffset,u.byteLength).getFloat32(7,true);
   return isFinite(m)&&m>0&&m<300?m/0.0254:null;
 }
@@ -576,18 +576,21 @@ function parsePacket(u){
 /* ---------- Bluetooth ---------- */
 let dev=null;const hooked=new WeakSet();
 function bt(state,text){$('bt').className='pill '+state;$('btText').textContent=text;$('connect').textContent=state==='on'?'Disconnect':'Connect laser'}
-const LOG=[];let pkts=0,used=0;
+const LOG=[];let pkts=0,used=0,hb=0;
 const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
 function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`;if(dev&&dev.gatt.connected)$('btText').textContent=(dev.name||'Laser')+' · '+pkts+' packets'}
 function onPacket(ev){
   const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);pkts++;
-  const v=parsePacket(u);log((ev.target.uuid||'').slice(4,8)+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
+  const v=parsePacket(u);if(isHeartbeat(u)){pkts--;hb++;$('diagSum').textContent=`Laser data: ${pkts} packets, ${used} used, ${hb} heartbeats`;return}
+  log((ev.target.uuid||'').slice(4,8)+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
   if(v!=null){used++;reading(v,'laser')}
 }
+// The meter only acts on writes WITH response; it silently ignores write-without-response.
 async function send(ch,bytes,label){
-  try{if(ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(bytes);else await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok')}
-  catch(e){try{await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok (with response)')}catch(e2){log('→ '+label+' failed: '+e2.message)}}
+  try{if(ch.writeValueWithResponse)await ch.writeValueWithResponse(bytes);else await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok')}
+  catch(e){log('→ '+label+' failed: '+e.message)}
 }
+const isHeartbeat=u=>u.length===4&&u[0]===0xC0&&u[1]===0x11;
 async function attach(){
   bt('busy','Connecting…');
   const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(SVC);
@@ -599,8 +602,9 @@ async function attach(){
     if(!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
     try{await c.startNotifications();log('listening on '+c.uuid.slice(4,8))}catch(e){log('listen failed on '+c.uuid.slice(4,8)+': '+e.message)}
   }
+  await new Promise(r=>setTimeout(r,500));
   await send(ch,SYNC,'sync');
-  setTimeout(()=>{if(dev&&dev.gatt.connected&&!pkts)send(ch,SYNC,'sync again')},1500);
+  clearInterval(attach.ka);attach.ka=setInterval(()=>{if(dev&&dev.gatt.connected)send(ch,SYNC,'keep-alive')},240000);  // meter sleeps after 5 min idle
   window.__ch=ch;
   bt('on',(dev.name||'Laser')+' connected');
 }
