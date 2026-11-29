@@ -4,158 +4,205 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Field Measure">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <title>Field Measure</title>
 <style>
-/* VOICE: a field tool, quiet and exact, readable in a bright room
-   IDEA: a surveyor's field book that draws the plan as you shoot
-   PICTURE: the live plan canvas, laser red marks the pen and the active wall
-   COLOUR/TYPE: paper white, drafting navy ink, laser red; system sans so it works offline
-   LAYOUT: plan left, field book right; stacked below 820px */
-:root{color-scheme:light;--bg:#f6f7f4;--panel:#fff;--ink:#14324a;--mute:#5d7183;--line:#d9e0e5;--grid:#e6ebee;--grid2:#cfd8de;--laser:#e5322d;--ok:#1f7a4d;--warn:#b25e00;--chip:#eef2f4}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1a24;--panel:#13232f;--ink:#dbe6ee;--mute:#8aa0b2;--line:#24394a;--grid:#15283a;--grid2:#1f3a52;--ok:#5cc98f;--warn:#f0a54a;--chip:#1a3040}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0e1a24;--panel:#13232f;--ink:#dbe6ee;--mute:#8aa0b2;--line:#24394a;--grid:#15283a;--grid2:#1f3a52;--ok:#5cc98f;--warn:#f0a54a;--chip:#1a3040}
+/* VOICE: the 1632 Drafting sheet as a field tool: black hairlines on white paper, plain sans, square corners
+   IDEA: a drawing sheet you fill in by shooting; the bottom bar reads like a title block row
+   PICTURE: the live plan, walls in poche gray; Richmond blue marks whatever is active
+   COLOUR/TYPE: ink on paper; rva-blue = active or selected, rva-green = connected or good; Arial; no shadows, no radius
+   LAYOUT: plan fills the screen; reading top left, one bar at the bottom, menu off screen to the right */
+:root{color-scheme:light;--paper:#ffffff;--ink:#000000;--g9:#404040;--g7:#6f6f6f;--g5:#8a8a8a;--g3:#c4c3c3;--poche:#d3d3d3;--blue:#1d4fc3;--on-blue:#ffffff;--green:#3f6b3a;--bad:#b3261e;--warn:#8a5a00;
+  --bg:#ffffff;--panel:#ffffff;--mute:#6f6f6f;--line:#000000;--grid:#eeeeee;--grid2:#dddddd;--laser:#1d4fc3;--ok:#3f6b3a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--paper:#0c0c0c;--ink:#ffffff;--g9:#d6d6d6;--g7:#a8a8a8;--g5:#8a8a8a;--g3:#555555;--poche:#3d3d3d;--blue:#8fb0ff;--on-blue:#000000;--green:#8db37f;--bad:#ff8a80;--warn:#f0c060;
+  --bg:#0c0c0c;--panel:#0c0c0c;--mute:#a8a8a8;--line:#ffffff;--grid:#1a1a1a;--grid2:#2a2a2a;--laser:#8fb0ff;--ok:#8db37f}}
+:root[data-theme=dark]{color-scheme:dark;--paper:#0c0c0c;--ink:#ffffff;--g9:#d6d6d6;--g7:#a8a8a8;--g5:#8a8a8a;--g3:#555555;--poche:#3d3d3d;--blue:#8fb0ff;--on-blue:#000000;--green:#8db37f;--bad:#ff8a80;--warn:#f0c060;
+  --bg:#0c0c0c;--panel:#0c0c0c;--mute:#a8a8a8;--line:#ffffff;--grid:#1a1a1a;--grid2:#2a2a2a;--laser:#8fb0ff;--ok:#8db37f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
-input,select,button{font:inherit;color:inherit}
-header{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
-header h1{font-size:17px;margin:0 8px 0 0;white-space:nowrap}
-header h1 small{font-weight:400;color:var(--mute)}
-#pname{flex:1 1 160px;max-width:320px}
+body{margin:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:16px/1.4 Arial,"Helvetica Neue",Helvetica,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+input,select,button{font:inherit;color:inherit;border-radius:0}
+button,.btn{min-height:44px;padding:0 14px;border:1px solid var(--ink);background:var(--paper);cursor:pointer;white-space:nowrap}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+button.primary,button.on{background:var(--ink);color:var(--paper)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button:disabled{color:var(--g5);border-color:var(--g3);cursor:default}
+input,select{min-height:44px;border:1px solid var(--ink);background:var(--paper);padding:0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
+.ic{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:square;stroke-linejoin:miter;pointer-events:none}
 
-.plan{position:relative;overflow:hidden;touch-action:none}
+header{flex:none;display:flex;align-items:center;gap:12px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--ink);background:var(--paper)}
+.mark{flex:none;width:70px;height:28px;color:var(--ink)}
+.app-name{flex:none;font-size:16px;padding-left:12px;border-left:1px solid var(--ink);line-height:28px;white-space:nowrap}
+#pname{flex:1 1 120px;border-color:transparent;padding:0 6px;text-overflow:ellipsis}
+#pname:focus,#pname:hover{border-color:var(--ink)}
+#connect{flex:none;display:inline-flex;align-items:center;gap:8px}
+#connect .dot{width:9px;height:9px;background:var(--g5)}
+#connect.primary .dot{display:none}
+#connect.live .dot{background:var(--green)}#connect.busy .dot{background:var(--warn)}
+#menuBtn{flex:none;padding:0;width:48px;display:inline-flex;align-items:center;justify-content:center}
+
+.app{flex:1 1 auto;min-height:0}
+.plan{position:relative;height:100%;overflow:hidden;touch-action:none}
 .plan canvas{position:absolute;inset:0;width:100%;height:100%}
-aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:max(16px,env(safe-area-inset-bottom))}
-section{padding:14px 16px;border-bottom:1px solid var(--line)}
-h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
+.readout{position:absolute;left:12px;top:12px;background:var(--paper);border:1px solid var(--ink);padding:10px 14px;max-width:min(340px,calc(100% - 96px))}
+.big{font-size:36px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap;margin-bottom:2px}
+.big.flash{color:var(--blue)}
+.target{font-size:15px;color:var(--g9)}
+.target b{color:var(--blue)}
+.linkbtn{display:block;background:none;border:0;padding:0;min-height:36px;color:var(--g7);font-size:14px;text-decoration:underline}
+.readout form{margin-top:8px}
+.readout .note:empty{display:none}
+.empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-46%);width:min(400px,calc(100% - 32px));background:var(--paper);border:1px solid var(--ink);padding:16px 18px;pointer-events:none}
+.empty h2{font-size:18px;text-transform:none;letter-spacing:0;margin:0 0 8px;color:var(--ink)}
+.empty ol{margin:0;padding-left:22px}.empty li{margin:6px 0}
+.empty p{margin:10px 0 0;color:var(--g7);font-size:14px}
+.tools{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.tools button{display:inline-flex;align-items:center;gap:6px;padding:0 12px}
+.tools .ic{width:20px;height:20px}
+.insp{position:absolute;right:12px;top:68px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 180px);overflow:auto;background:var(--paper);border:1px solid var(--ink);padding:12px 14px}
+.insp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px -6px 6px 0}
+.insp-h b{font-size:16px}
+.x{padding:0;width:44px;font-size:22px;line-height:1;border-color:transparent}
+.seg{display:flex;border:1px solid var(--ink)}
+.seg button{flex:1;border:0}.seg button+button{border-left:1px solid var(--ink)}
+
+.bar{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;background:var(--paper);border:1px solid var(--ink);max-width:calc(100% - 16px)}
+.b{min-width:80px;min-height:66px;border:0;border-right:1px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 10px;line-height:1}
+.b:last-child{border-right:0}
+.b:disabled{border-color:var(--ink);color:var(--g3)}
+.b span{font-size:12px;margin-top:6px;font-weight:700;pointer-events:none}
+.shoot{background:var(--blue);color:var(--on-blue);min-width:96px}
+.shoot.off{background:var(--paper);color:var(--ink)}
+.shoot:disabled{background:var(--paper);color:var(--g5)}
+.pal{touch-action:none}
+.pal.dragging{background:var(--blue);color:var(--on-blue)}
+@media(max-width:600px){.bar{left:8px;right:8px;transform:none;max-width:none}.b,.shoot{min-width:0;flex:1 1 0;padding:6px 2px}.b span{font-size:11px}.big{font-size:28px}.app-name{display:none}.mark{width:60px;height:24px}header{gap:8px}}
+
+aside{position:fixed;top:0;right:0;bottom:0;width:min(390px,92vw);background:var(--paper);border-left:1px solid var(--ink);overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateX(105%);transition:transform .2s ease;z-index:8;padding-top:env(safe-area-inset-top);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+aside.open{transform:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:7}
+.drawer-h{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 0 16px}
+.drawer-h b{font-size:17px}
+.tabs{display:flex;padding:8px 16px 0;border-bottom:1px solid var(--ink)}
+.tabs button{flex:1;border:0;border-bottom:4px solid transparent;background:none;font-weight:700;color:var(--g7)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--ink);background:none}
+section{padding:14px 16px;border-bottom:1px solid var(--ink)}
+h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0 0 10px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row+.row{margin-top:8px}
-button,.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--chip);cursor:pointer;white-space:nowrap}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--laser);outline-offset:1px}
-button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-button.on{background:var(--laser);border-color:var(--laser);color:#fff}
-button.danger{color:var(--laser)}
-button:disabled{opacity:.45}
-input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;-webkit-user-select:text;user-select:text}
-.pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;padding:4px 10px;border-radius:99px;background:var(--chip)}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
-.pill.on .dot{background:var(--ok)}.pill.busy .dot{background:var(--warn)}
-.big{font-size:40px;font-weight:700;letter-spacing:-.01em;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
-.big.flash{color:var(--laser)}
-.target{font-size:14px;color:var(--mute)}
-.target b{color:var(--laser)}
-.field{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:110px;line-height:1.2;text-align:left}
-.field span{font-size:12px;color:var(--mute)}
-.field.aim{outline:3px solid var(--laser);outline-offset:-2px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-.chips button{flex:none}
+.lab{font-size:14px;color:var(--g9)}
+.field{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:110px;min-height:52px;line-height:1.25;text-align:left}
+.field span{font-size:12px;color:var(--g7)}
+.field.aim{outline:3px solid var(--blue);outline-offset:-3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
 .walls{list-style:none;margin:0;padding:0}
-.walls li{display:grid;grid-template-columns:44px minmax(0,1fr) 92px 44px;gap:6px;align-items:center;padding:3px 0}
-.walls li.sel .wn{color:var(--laser);font-weight:700}
+.walls li{display:grid;grid-template-columns:44px minmax(0,1fr) 96px 44px;gap:6px;align-items:center;padding:3px 0}
+.walls li.sel .wn{color:var(--blue);font-weight:700}
 .walls input{width:100%}
-.wn{font-size:14px;color:var(--mute);cursor:pointer;min-height:44px;display:flex;align-items:center}
-.turn{font-size:14px;color:var(--mute);text-align:right;white-space:nowrap}
-.x{padding:0;width:44px}
-.pal{touch-action:none;background:var(--panel);font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-.pal.dragging{background:var(--laser);color:#fff;border-color:var(--laser)}
-.note{font-size:14px;color:var(--mute);margin:6px 0 0}
-.good{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--laser)}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
-.sheet.open{display:flex}
-.card{background:var(--panel);border-radius:16px;padding:18px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
-.card h3{margin:0 0 4px;font-size:18px}
-.card .row button{flex:1 1 180px}
-.readout{position:absolute;left:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px 10px;box-shadow:0 4px 16px rgba(0,0,0,.10);max-width:min(340px,calc(100% - 24px))}
-.readout .big{font-size:34px}
-.tools{position:absolute;right:12px;top:12px;display:flex;gap:8px}
-.tools button{background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.10)}
-.insp{position:absolute;right:12px;top:68px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 170px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
-.insp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
-.insp-h b{font-size:16px}
-.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{flex:1;border:0;border-radius:0}
-.bar{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);padding:8px;border-radius:20px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-width:calc(100% - 24px);overflow-x:auto}
-.grp{display:flex;gap:6px;flex:none}.grp+.grp{border-left:1px solid var(--line);padding-left:10px}
-.b{min-width:66px;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:4px 10px;border-radius:14px}
-.b span{font-size:12px;margin-top:5px;font-weight:600}
-.shoot{background:var(--laser);border-color:var(--laser);color:#fff;min-width:78px}
-.tabs{display:flex;gap:4px;padding:12px 16px 0;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mute)}
-.tabs button.on{color:var(--ink);border-bottom-color:var(--laser);background:none}
-header .pill{margin-left:auto}
-@media(max-width:600px){.b{min-width:54px}.b span{font-size:11px}.readout .big{font-size:26px}.tools button{padding:0 10px}}
-.app{display:block;height:calc(100% - 61px)}
-.plan{height:100%}
-aside{position:fixed;top:0;right:0;bottom:0;width:min(390px,92vw);transform:translateX(105%);transition:transform .22s ease;z-index:8;box-shadow:-12px 0 40px rgba(0,0,0,.18);padding-top:env(safe-area-inset-top)}
-aside.open{transform:none}
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:7}
-.drawer-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
-.drawer-h b{font-size:17px}
-#menuBtn{font-size:22px;min-width:48px}
-.linkbtn{background:none;border:0;padding:0;min-height:34px;color:var(--mute);font-size:14px;text-decoration:underline}
-@media(prefers-reduced-motion:reduce){aside{transition:none}}
-#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
-#toast.show{opacity:1}
+.wn{font-size:14px;color:var(--g9);cursor:pointer;min-height:44px;display:flex;align-items:center}
+.turn{font-size:13px;color:var(--g7);text-align:right;white-space:nowrap}
+.walls .x{border-color:var(--ink)}
+.note{font-size:14px;color:var(--g7);margin:8px 0 0}
+.good{color:var(--green)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.foot{padding:14px 16px;font-size:13px;color:var(--g7)}
+#diagLog{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0;border:1px solid var(--g3);padding:8px;-webkit-user-select:text;user-select:text}
 
-@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.sheet.open{display:flex}
+.card{background:var(--paper);border:1px solid var(--ink);padding:18px;max-width:440px;width:100%}
+.card h3{margin:0 0 4px;font-size:18px}
+.card .row button,.card .row .btn{flex:1 1 180px}
+.card .btn{display:flex;align-items:center;justify-content:center}
+#toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 84px);transform:translateX(-50%);max-width:calc(100% - 24px);background:var(--ink);color:var(--paper);padding:10px 14px;font-size:14px;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){aside,#toast{transition:none}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-shoot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M6 21V10h12M14 6l4 4-4 4"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M18 21V10H6M10 6l-4 4 4 4"/></symbol>
+<symbol id="i-straight" viewBox="0 0 24 24"><path d="M12 21V4M7 9l5-5 5 5"/></symbol>
+<symbol id="i-door" viewBox="0 0 24 24"><path d="M2 20h4M18 20h4M6 20V8"/><path d="M6 8a12 12 0 0 1 12 12" stroke-dasharray="2.5 2.5"/></symbol>
+<symbol id="i-window" viewBox="0 0 24 24"><path d="M2 9h20M2 15h20M2 12h20M6 9v6M18 9v6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 19V5h14v14"/><path d="M5 19h14" stroke-dasharray="3 2.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</defs></svg>
 <header>
-  <h1>Field Measure <small>v12</small></h1>
-  <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
-  <button id="connect" class="primary">Connect laser</button>
-  <button id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <svg class="mark" viewBox="0 0 240 96" role="img" aria-label="1632 Drafting"><path fill="currentColor" fill-rule="evenodd" d="M240.00 16.00 L240.00 0.00 L128.00 0.00 L128.00 16.00 Z M40.00 0.00 L32.00 0.00 L28.69 0.00 L16.00 12.69 L16.00 24.00 L21.66 29.66 L32.00 19.31 L32.00 64.00 L48.00 64.00 L48.00 0.00 Z M69.08 25.23 L68.72 25.70 L68.38 26.18 L68.04 26.67 L67.72 27.16 L67.41 27.66 L67.12 28.17 L66.83 28.69 L66.56 29.21 L66.30 29.74 L66.06 30.27 L65.83 30.82 L65.61 31.36 L65.40 31.91 L65.21 32.47 L65.03 33.03 L64.87 33.60 L64.72 34.17 L64.58 34.74 L64.46 35.32 L64.35 35.90 L64.26 36.48 L64.18 37.06 L64.12 37.65 L64.07 38.23 L64.03 38.82 L64.01 39.41 L64.00 40.00 L64.01 40.59 L64.03 41.18 L64.07 41.77 L64.12 42.35 L64.18 42.94 L64.26 43.52 L64.35 44.10 L64.46 44.68 L64.58 45.26 L64.72 45.83 L64.87 46.40 L65.03 46.97 L65.21 47.53 L65.40 48.09 L65.61 48.64 L65.83 49.18 L66.06 49.73 L66.30 50.26 L66.56 50.79 L66.83 51.31 L67.12 51.83 L67.41 52.34 L67.72 52.84 L68.04 53.33 L68.38 53.82 L68.72 54.30 L69.08 54.77 L69.45 55.23 L69.83 55.68 L70.22 56.12 L70.62 56.55 L71.03 56.97 L71.45 57.38 L71.88 57.78 L72.32 58.17 L72.77 58.55 L73.23 58.92 L73.70 59.28 L74.18 59.62 L74.67 59.96 L75.16 60.28 L75.66 60.59 L76.17 60.88 L76.69 61.17 L77.21 61.44 L77.74 61.70 L78.27 61.94 L78.82 62.17 L79.36 62.39 L79.91 62.60 L80.47 62.79 L81.03 62.97 L81.60 63.13 L82.17 63.28 L82.74 63.42 L83.32 63.54 L83.90 63.65 L84.48 63.74 L85.06 63.82 L85.65 63.88 L86.23 63.93 L86.82 63.97 L87.41 63.99 L88.00 64.00 L88.59 63.99 L89.18 63.97 L89.77 63.93 L90.35 63.88 L90.94 63.82 L91.52 63.74 L92.10 63.65 L92.68 63.54 L93.26 63.42 L93.83 63.28 L94.40 63.13 L94.97 62.97 L95.53 62.79 L96.09 62.60 L96.64 62.39 L97.18 62.17 L97.73 61.94 L98.26 61.70 L98.79 61.44 L99.31 61.17 L99.83 60.88 L100.34 60.59 L100.84 60.28 L101.33 59.96 L101.82 59.62 L102.30 59.28 L102.77 58.92 L103.23 58.55 L103.68 58.17 L104.12 57.78 L104.55 57.38 L104.97 56.97 L105.38 56.55 L105.78 56.12 L106.17 55.68 L106.55 55.23 L106.92 54.77 L107.28 54.30 L107.62 53.82 L107.96 53.33 L108.28 52.84 L108.59 52.34 L108.88 51.83 L109.17 51.31 L109.44 50.79 L109.70 50.26 L109.94 49.73 L110.17 49.18 L110.39 48.64 L110.60 48.09 L110.79 47.53 L110.97 46.97 L111.13 46.40 L111.28 45.83 L111.42 45.26 L111.54 44.68 L111.65 44.10 L111.74 43.52 L111.82 42.94 L111.88 42.35 L111.93 41.77 L111.97 41.18 L111.99 40.59 L112.00 40.00 L111.99 39.41 L111.97 38.82 L111.93 38.23 L111.88 37.65 L111.82 37.06 L111.74 36.48 L111.65 35.90 L111.54 35.32 L111.42 34.74 L111.28 34.17 L111.13 33.60 L110.97 33.03 L110.79 32.47 L110.60 31.91 L110.39 31.36 L110.17 30.82 L109.94 30.27 L109.70 29.74 L109.44 29.21 L109.17 28.69 L108.88 28.17 L108.59 27.66 L108.28 27.16 L107.96 26.67 L107.62 26.18 L107.28 25.70 L106.92 25.23 L106.55 24.77 L106.17 24.32 L105.78 23.88 L105.38 23.45 L104.97 23.03 L104.55 22.62 L104.12 22.22 L103.68 21.83 L103.23 21.45 L102.77 21.08 L102.30 20.72 L101.82 20.38 L101.33 20.04 L100.84 19.72 L100.34 19.41 L99.83 19.12 L99.31 18.83 L98.79 18.56 L98.34 18.34 L112.00 4.69 L112.00 0.00 L94.06 0.00 L71.03 23.03 L71.03 23.03 L70.62 23.45 L70.22 23.88 L69.83 24.32 L69.45 24.77 Z M95.81 41.75 L95.76 41.94 L95.71 42.13 L95.66 42.32 L95.60 42.51 L95.53 42.70 L95.46 42.88 L95.39 43.06 L95.31 43.24 L95.23 43.42 L95.15 43.60 L95.06 43.77 L94.96 43.94 L94.86 44.11 L94.76 44.28 L94.65 44.44 L94.54 44.61 L94.43 44.77 L94.31 44.92 L94.18 45.08 L94.06 45.23 L93.93 45.37 L93.79 45.52 L93.66 45.66 L93.52 45.79 L93.37 45.93 L93.23 46.06 L93.08 46.18 L92.92 46.31 L92.77 46.43 L92.61 46.54 L92.44 46.65 L92.28 46.76 L92.11 46.86 L91.94 46.96 L91.77 47.06 L91.60 47.15 L91.42 47.23 L91.24 47.31 L91.06 47.39 L90.88 47.46 L90.70 47.53 L90.51 47.60 L90.32 47.66 L90.13 47.71 L89.94 47.76 L89.75 47.81 L89.56 47.85 L89.37 47.88 L89.17 47.91 L88.98 47.94 L88.78 47.96 L88.59 47.98 L88.39 47.99 L88.20 48.00 L88.00 48.00 L87.80 48.00 L87.61 47.99 L87.41 47.98 L87.22 47.96 L87.02 47.94 L86.83 47.91 L86.63 47.88 L86.44 47.85 L86.25 47.81 L86.06 47.76 L85.87 47.71 L85.68 47.66 L85.49 47.60 L85.30 47.53 L85.12 47.46 L84.94 47.39 L84.76 47.31 L84.58 47.23 L84.40 47.15 L84.23 47.06 L84.06 46.96 L83.89 46.86 L83.72 46.76 L83.56 46.65 L83.39 46.54 L83.23 46.43 L83.08 46.31 L82.92 46.18 L82.77 46.06 L82.63 45.93 L82.48 45.79 L82.34 45.66 L82.21 45.52 L82.07 45.37 L81.94 45.23 L81.82 45.08 L81.69 44.92 L81.57 44.77 L81.46 44.61 L81.35 44.44 L81.24 44.28 L81.14 44.11 L81.04 43.94 L80.94 43.77 L80.85 43.60 L80.77 43.42 L80.69 43.24 L80.61 43.06 L80.54 42.88 L80.47 42.70 L80.40 42.51 L80.34 42.32 L80.29 42.13 L80.24 41.94 L80.19 41.75 L80.15 41.56 L80.12 41.37 L80.09 41.17 L80.06 40.98 L80.04 40.78 L80.02 40.59 L80.01 40.39 L80.00 40.20 L80.00 40.00 L80.00 39.80 L80.01 39.61 L80.02 39.41 L80.04 39.22 L80.06 39.02 L80.09 38.83 L80.12 38.63 L80.15 38.44 L80.19 38.25 L80.24 38.06 L80.29 37.87 L80.34 37.68 L80.40 37.49 L80.47 37.30 L80.54 37.12 L80.61 36.94 L80.69 36.76 L80.77 36.58 L80.85 36.40 L80.94 36.23 L81.04 36.06 L81.14 35.89 L81.24 35.72 L81.35 35.56 L81.46 35.39 L81.57 35.23 L81.69 35.08 L81.82 34.92 L81.94 34.77 L82.07 34.63 L82.21 34.48 L82.34 34.34 L82.48 34.21 L82.63 34.07 L82.77 33.94 L82.92 33.82 L83.08 33.69 L83.23 33.57 L83.39 33.46 L83.56 33.35 L83.72 33.24 L83.89 33.14 L84.06 33.04 L84.23 32.94 L84.40 32.85 L84.58 32.77 L84.76 32.69 L84.94 32.61 L85.12 32.54 L85.30 32.47 L85.49 32.40 L85.68 32.34 L85.87 32.29 L86.06 32.24 L86.25 32.19 L86.44 32.15 L86.63 32.12 L86.83 32.09 L87.02 32.06 L87.22 32.04 L87.41 32.02 L87.61 32.01 L87.80 32.00 L88.00 32.00 L88.20 32.00 L88.39 32.01 L88.59 32.02 L88.78 32.04 L88.98 32.06 L89.17 32.09 L89.37 32.12 L89.56 32.15 L89.75 32.19 L89.94 32.24 L90.13 32.29 L90.32 32.34 L90.51 32.40 L90.70 32.47 L90.88 32.54 L91.06 32.61 L91.24 32.69 L91.42 32.77 L91.60 32.85 L91.77 32.94 L91.94 33.04 L92.11 33.14 L92.28 33.24 L92.44 33.35 L92.61 33.46 L92.77 33.57 L92.92 33.69 L93.08 33.82 L93.23 33.94 L93.37 34.07 L93.52 34.21 L93.66 34.34 L93.79 34.48 L93.93 34.63 L94.06 34.77 L94.18 34.92 L94.31 35.08 L94.43 35.23 L94.54 35.39 L94.65 35.56 L94.76 35.72 L94.86 35.89 L94.96 36.06 L95.06 36.23 L95.15 36.40 L95.23 36.58 L95.31 36.76 L95.39 36.94 L95.46 37.12 L95.53 37.30 L95.60 37.49 L95.66 37.68 L95.71 37.87 L95.76 38.06 L95.81 38.25 L95.85 38.44 L95.88 38.63 L95.91 38.83 L95.94 39.02 L95.96 39.22 L95.98 39.41 L95.99 39.61 L96.00 39.80 L96.00 40.00 L96.00 40.20 L95.99 40.39 L95.98 40.59 L95.96 40.78 L95.94 40.98 L95.91 41.17 L95.88 41.37 L95.85 41.56 Z M154.11 68.11 L154.38 68.16 L154.65 68.23 L154.92 68.32 L155.18 68.41 L155.44 68.52 L155.69 68.64 L155.94 68.77 L156.18 68.91 L156.41 69.07 L156.64 69.23 L156.86 69.41 L157.06 69.59 L157.27 69.78 L157.46 69.99 L157.64 70.20 L157.81 70.42 L157.97 70.65 L158.12 70.88 L158.26 71.12 L158.39 71.37 L158.51 71.62 L158.61 71.88 L158.70 72.15 L158.78 72.41 L158.85 72.68 L158.91 72.96 L158.95 73.23 L158.98 73.51 L158.99 73.79 L159.00 74.07 L158.99 74.35 L158.96 74.63 L158.93 74.90 L158.88 75.18 L158.82 75.45 L158.75 75.72 L158.66 75.99 L158.56 76.25 L158.45 76.50 L158.33 76.75 L158.19 77.00 L158.05 77.24 L157.89 77.47 L157.73 77.69 L157.55 77.91 L157.36 78.12 L157.17 78.31 L156.96 78.50 L156.75 78.68 L156.53 78.85 L156.30 79.01 L156.06 79.16 L155.82 79.30 L155.57 79.42 L155.31 79.53 L155.05 79.64 L154.79 79.73 L154.52 79.80 L154.25 79.87 L153.97 79.92 L153.70 79.96 L153.42 79.98 L153.14 80.00 L152.86 80.00 L152.58 79.98 L152.30 79.96 L152.03 79.92 L151.75 79.87 L151.48 79.80 L151.21 79.73 L150.95 79.64 L150.69 79.53 L150.43 79.42 L150.18 79.30 L149.94 79.16 L149.70 79.01 L149.47 78.85 L149.25 78.68 L149.04 78.50 L148.83 78.31 L148.64 78.12 L148.45 77.91 L148.27 77.69 L148.11 77.47 L147.95 77.24 L147.71 76.84 L134.04 85.16 L134.48 85.88 L135.05 86.72 L135.66 87.55 L136.31 88.34 L137.00 89.10 L137.72 89.83 L138.47 90.52 L139.25 91.18 L140.07 91.80 L140.91 92.38 L141.78 92.93 L142.67 93.43 L143.59 93.89 L144.52 94.30 L145.47 94.68 L146.44 95.00 L147.43 95.29 L148.43 95.52 L149.43 95.71 L150.45 95.85 L151.47 95.95 L152.49 96.00 L153.51 96.00 L154.53 95.95 L155.55 95.85 L156.57 95.71 L157.57 95.52 L158.57 95.29 L159.56 95.00 L160.53 94.68 L161.48 94.30 L162.41 93.89 L163.33 93.43 L164.22 92.93 L165.09 92.38 L165.93 91.80 L166.75 91.18 L167.53 90.52 L168.28 89.83 L169.00 89.10 L169.69 88.34 L170.34 87.55 L170.95 86.72 L171.52 85.88 L172.05 85.00 L172.55 84.10 L172.99 83.18 L173.40 82.24 L173.76 81.28 L174.08 80.31 L174.35 79.32 L174.57 78.32 L174.75 77.32 L174.88 76.30 L174.96 75.28 L175.00 74.26 L174.99 73.23 L174.93 72.21 L174.82 71.19 L174.67 70.18 L174.47 69.18 L174.22 68.18 L173.93 67.20 L173.59 66.23 L173.20 65.29 L172.78 64.35 L172.31 63.45 L171.79 62.56 L171.24 61.70 L170.65 60.86 L170.02 60.05 L169.35 59.28 L168.65 58.53 L167.91 57.82 L167.16 57.16 L176.00 48.31 L176.00 32.00 L128.00 32.00 L128.00 48.00 L153.69 48.00 L134.12 67.56 L153.28 68.01 L153.56 68.03 L153.83 68.06 Z M210.19 52.52 L210.26 52.27 L210.33 52.04 L210.42 51.80 L210.52 51.57 L210.62 51.34 L210.74 51.12 L210.86 50.91 L210.99 50.69 L211.14 50.49 L211.29 50.29 L211.45 50.10 L211.61 49.91 L211.79 49.73 L211.97 49.56 L212.16 49.39 L212.35 49.24 L212.55 49.09 L212.76 48.95 L212.98 48.82 L213.19 48.70 L213.42 48.59 L213.65 48.48 L213.88 48.39 L214.11 48.31 L214.35 48.23 L214.59 48.17 L214.84 48.12 L215.08 48.07 L215.33 48.04 L215.58 48.02 L215.83 48.00 L216.08 48.00 L216.33 48.01 L216.58 48.03 L216.83 48.06 L217.08 48.10 L217.32 48.15 L217.56 48.21 L217.80 48.28 L218.04 48.36 L218.27 48.45 L218.50 48.55 L218.73 48.66 L218.95 48.78 L219.16 48.90 L219.37 49.04 L219.58 49.19 L219.77 49.34 L219.97 49.50 L220.15 49.67 L220.33 49.85 L220.50 50.03 L220.66 50.22 L220.81 50.42 L220.96 50.62 L221.09 50.83 L221.22 51.05 L221.34 51.27 L221.45 51.49 L221.55 51.72 L221.64 51.95 L221.72 52.19 L221.79 52.43 L221.85 52.67 L221.90 52.92 L221.94 53.17 L221.97 53.41 L221.99 53.66 L222.00 53.91 L222.00 54.16 L221.98 54.41 L221.96 54.66 L221.93 54.91 L221.89 55.16 L221.83 55.40 L221.77 55.64 L221.70 55.88 L221.61 56.12 L221.52 56.35 L221.42 56.58 L221.30 56.80 L221.25 56.90 L192.00 84.55 L192.00 96.00 L240.00 96.00 L240.00 80.00 L220.11 80.00 L233.62 67.23 L234.53 65.86 L235.01 65.07 L235.46 64.27 L235.87 63.45 L236.24 62.62 L236.59 61.77 L236.89 60.90 L237.16 60.02 L237.39 59.14 L237.59 58.24 L237.75 57.34 L237.87 56.43 L237.95 55.51 L237.99 54.60 L238.00 53.68 L237.97 52.76 L237.90 51.85 L237.79 50.94 L237.64 50.03 L237.46 49.13 L237.24 48.24 L236.98 47.36 L236.68 46.50 L236.35 45.64 L235.99 44.80 L235.58 43.97 L235.15 43.17 L234.68 42.38 L234.18 41.61 L233.65 40.86 L233.09 40.14 L232.49 39.44 L231.87 38.76 L231.22 38.11 L230.55 37.49 L229.85 36.90 L229.12 36.34 L228.37 35.81 L227.60 35.31 L226.82 34.84 L226.01 34.41 L225.18 34.01 L224.34 33.64 L223.48 33.31 L222.62 33.02 L221.74 32.76 L220.85 32.54 L219.95 32.36 L219.04 32.21 L218.13 32.10 L217.22 32.03 L216.30 32.00 L215.38 32.01 L214.47 32.05 L213.55 32.13 L212.64 32.26 L211.74 32.41 L210.84 32.61 L209.96 32.84 L209.08 33.12 L208.21 33.42 L207.36 33.76 L206.53 34.14 L205.71 34.55 L204.91 35.00 L204.12 35.48 L203.36 35.99 L202.62 36.53 L201.91 37.10 L201.21 37.71 L200.55 38.34 L199.91 38.99 L199.30 39.68 L198.72 40.39 L198.16 41.12 L197.64 41.87 L197.15 42.65 L196.70 43.45 L196.27 44.26 L195.88 45.09 L195.53 45.94 L195.21 46.80 L194.93 47.67 L194.68 48.55 L194.47 49.45 L194.30 50.35 L194.17 51.26 L194.07 52.17 L194.02 53.08 L194.00 53.92 L194.00 56.00 L210.00 56.00 L210.00 54.08 L210.01 53.75 L210.02 53.50 L210.05 53.25 L210.08 53.00 L210.13 52.76 Z M0.00 80.00 L0.00 96.00 L112.00 96.00 L112.00 80.00 Z"></path></svg>
+  <b class="app-name">Field Measure</b>
+  <input id="pname" aria-label="Project name" placeholder="Untitled project" autocomplete="off">
+  <button id="connect" class="primary"><span class="dot"></span><span id="btText">Connect laser</span></button>
+  <button id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer"><svg class="ic"><use href="#i-menu"/></svg></button>
 </header>
 <div class="app">
   <div class="plan" id="plan">
     <canvas id="cv"></canvas>
+    <div class="empty" id="empty">
+      <h2>Start measuring</h2>
+      <ol>
+        <li>Tap <b>Connect</b> and pick your Bosch laser.</li>
+        <li>Stand in a corner. Aim along the wall at the next corner.</li>
+        <li>Tap <b>Shoot</b>. The wall draws and the pen turns right for the next one.</li>
+      </ol>
+      <p>No laser handy? Tap <b>Type a measurement</b>, top left.</p>
+    </div>
     <div class="readout" id="readout">
-      <div class="big" id="last">—</div>
+      <div class="big" id="last" hidden>—</div>
       <div class="target" id="target"></div>
       <form class="row" id="manual" autocomplete="off" hidden>
         <input id="mval" placeholder="12' 6 1/2&quot; or 3.81m" aria-label="Type a measurement" style="flex:1 1 150px">
-        <button type="submit">Enter</button>
+        <button type="submit" class="primary">Enter</button>
       </form>
-      <button class="linkbtn" id="typeBtn" type="button">⌨ Type a measurement</button>
-      <p class="note" id="btNote" style="margin:4px 0 0"></p>
+      <button class="linkbtn" id="typeBtn" type="button">Type a measurement</button>
+      <p class="note" id="btNote"></p>
     </div>
-    <div class="tools"><button id="fit">⤢ Fit</button></div>
+    <div class="tools"><button id="fit"><svg class="ic"><use href="#i-fit"/></svg>Fit</button></div>
     <div class="insp" id="insp" hidden>
       <div class="insp-h"><b id="opTitle"></b><button class="x" id="inspClose" aria-label="Close">×</button></div>
       <div id="roomEdit">
-        <div class="row"><input id="rname" aria-label="Room name" style="flex:1 1 140px;font-weight:600"></div>
-        <div class="row"><button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button><button id="rotBtn">⟳ Rotate 90°</button></div>
-        <div class="row"><button id="closeWall">Close with new wall</button><button id="reopen">Reopen</button></div>
-        <div class="row"><button class="danger" id="delRoom">Delete room</button></div>
+        <div class="row"><input id="rname" aria-label="Room name" style="flex:1 1 140px;font-weight:700"></div>
+        <div class="row"><button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button><button id="rotBtn">Rotate 90°</button></div>
         <p class="note" id="closure"></p>
+        <div class="row" id="closeRow"><button id="closeWall">Close with a calculated wall</button><button id="reopen">Reopen</button></div>
+        <div class="row"><button class="danger" id="delRoom">Delete room</button></div>
       </div>
       <div id="wallEdit">
-        <div class="row"><label for="wLen" class="target" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 100px"><button class="field" data-f="wlen" id="f-wlen" style="min-width:0"><span>Laser</span><b>◎ Shoot</b></button></div>
-        <div class="row"><label for="thk" class="target" style="width:76px">Thickness</label><select id="thk" style="flex:1 1 120px"></select></div>
-        <div class="row"><button id="thkAll">Same on all walls</button><button class="danger" id="wDel">Delete wall</button></div>
-        <div class="row" id="opAdd"><button id="addDoor">+ Door here</button><button id="addWin">+ Window here</button></div>
+        <div class="row"><label for="wLen" class="lab" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 100px"><button class="field" data-f="wlen" id="f-wlen" style="min-width:0"><span>Next shot</span><b>Re-measure</b></button></div>
+        <div class="row"><label for="thk" class="lab" style="width:76px">Thickness</label><select id="thk" style="flex:1 1 120px"></select></div>
         <p class="note" id="thkNote"></p>
+        <div class="row" id="opAdd"><button id="addDoor">+ Door here</button><button id="addWin">+ Window here</button></div>
+        <div class="row"><button id="thkAll">Same thickness on all walls</button></div>
+        <div class="row"><button class="danger" id="wDel">Delete wall</button></div>
       </div>
       <div id="opEdit">
         <div class="seg"><button id="tyDoor">Door</button><button id="tyWin">Window</button></div>
-        <div class="row">
+        <div class="row" style="margin-top:8px">
           <button class="field" data-f="off" id="f-off"><span>From corner</span><b id="offV">—</b></button>
           <button class="field" data-f="w" id="f-w"><span>Width</span><b id="wV">—</b></button>
         </div>
-        <div class="row" id="doorRow"><button id="flipH">⇄ Hinge side</button><button id="flipS">Swings in</button></div>
+        <div class="row" id="doorRow"><button id="flipH">Flip hinge side</button><button id="flipS">Swings in</button></div>
         <div class="row"><button class="danger" id="opDel">Delete</button></div>
       </div>
       <p class="note" id="opNote"></p>
     </div>
     <div class="bar" id="bar">
-      <button id="shootBtn" class="b shoot" disabled aria-label="Take a measurement">◉<span>Shoot</span></button>
-      <button id="turnBtn" class="b" aria-label="Change the next corner">↱<span>Right</span></button>
-      <button id="palDoor" class="b pal" aria-label="Drag a door onto a wall">▭<span>Door</span></button>
-      <button id="palWin" class="b pal" aria-label="Drag a window onto a wall">▤<span>Window</span></button>
-      <button id="barClose" class="b">⬚<span>Close room</span></button>
-      <button id="undo" class="b">↶<span>Undo</span></button>
+      <button id="shootBtn" class="b shoot off"><svg class="ic"><use href="#i-shoot"/></svg><span>Connect</span></button>
+      <button id="turnBtn" class="b"><svg class="ic"><use href="#i-right"/></svg><span>Right</span></button>
+      <button id="palDoor" class="b pal"><svg class="ic"><use href="#i-door"/></svg><span>Door</span></button>
+      <button id="palWin" class="b pal"><svg class="ic"><use href="#i-window"/></svg><span>Window</span></button>
+      <button id="barClose" class="b"><svg class="ic"><use href="#i-close"/></svg><span>Close room</span></button>
+      <button id="undo" class="b"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
     </div>
   </div>
 </div>
@@ -168,65 +215,73 @@ aside.open{transform:none}
   <div id="tab-room">
     <section>
       <div class="chips" id="rooms"></div>
-      <div class="row"><button id="addRoom">+ Room</button></div>
-      <p class="note">On the plan: tap a room's name to edit it, drag the name to move the room.</p>
+      <div class="row"><button id="addRoom">+ New room</button></div>
+      <p class="note">On the plan, tap a room's name to edit it. Drag the name to move the room.</p>
     </section>
     <section>
       <h2>Corners</h2>
-      <div class="row"><label for="auto" class="target">After each wall</label><select id="auto"><option value="90">turn right</option><option value="-90">turn left</option><option value="0">go straight</option></select></div>
-      <div class="row"><label for="ang" class="target">Corner angle</label><input id="ang" type="number" inputmode="decimal" value="90" style="width:84px">°<span class="note" style="margin:0">for bays use 45</span></div>
+      <div class="row"><label for="auto" class="lab">After each wall</label><select id="auto"><option value="90">turn right</option><option value="-90">turn left</option><option value="0">go straight</option></select></div>
+      <div class="row"><label for="ang" class="lab">Corner angle</label><input id="ang" type="number" inputmode="decimal" value="90" style="width:84px">°</div>
+      <p class="note">Use 45 for a bay window, then set it back to 90.</p>
     </section>
   </div>
   <div id="tab-walls" hidden>
-      <section>
-        <h2>Wall types</h2>
-        <div class="row"><label for="extT" class="target" style="width:74px">Exterior</label><select id="extT" style="flex:1 1 160px"></select></div>
-        <div class="row"><label for="intT" class="target" style="width:74px">Interior</label><select id="intT" style="flex:1 1 160px"></select></div>
-        <p class="note">New rooms get exterior walls. When you join two rooms, the wall between them turns interior on its own.</p>
-      </section>
-      <section>
-        <ul class="walls" id="walls"></ul>
-        <p class="note" id="wallsNote"></p>
-      </section>
-      <section>
-        <h2>Openings on the selected wall</h2>
-        <ul class="walls" id="ops"></ul>
-        <p class="note">Drag Door or Window from the bottom bar onto a wall. Drag an opening to slide it, tap it to edit.</p>
-      </section>
-    </div>
+    <section>
+      <h2>Wall types</h2>
+      <div class="row"><label for="extT" class="lab" style="width:74px">Exterior</label><select id="extT" style="flex:1 1 160px"></select></div>
+      <div class="row"><label for="intT" class="lab" style="width:74px">Interior</label><select id="intT" style="flex:1 1 160px"></select></div>
+      <p class="note">New rooms get exterior walls. When you join two rooms, the wall between them turns interior on its own.</p>
+    </section>
+    <section>
+      <h2 id="wallsTitle">Walls</h2>
+      <ul class="walls" id="walls"></ul>
+      <p class="note" id="wallsNote"></p>
+    </section>
+    <section>
+      <h2>Openings on the selected wall</h2>
+      <ul class="walls" id="ops"></ul>
+      <p class="note">Drag Door or Window from the bottom bar onto a wall. Drag an opening to slide it, tap it to edit.</p>
+    </section>
+  </div>
   <div id="tab-proj" hidden>
     <section>
-      <div class="row"><input id="pname" aria-label="Project name" placeholder="Project name" style="flex:1 1 200px"></div>
-      <div class="row"><button id="exportBtn" class="primary">Export for Revit…</button></div>
-      <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><label for="lbl" class="target">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select></div>
-      <div class="row"><button id="newProj" class="danger">New project</button></div>
+      <div class="row"><button id="exportBtn" class="primary" style="flex:1 1 200px">Export for Revit</button></div>
       <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
     </section>
     <section>
-        <h2>Laser troubleshooting</h2>
-        <div id="diag">
-          <b id="diagSum" style="display:block;font-size:15px">Laser data: 0 packets received</b>
-          <pre id="diagLog" style="font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0;background:var(--bg);padding:8px;border-radius:8px;-webkit-user-select:text;user-select:text">Connect the laser, then shoot once.</pre>
-          <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
-        </div>
-      </section>
+      <h2>Display</h2>
+      <div class="row"><label for="denom" class="lab" style="width:74px">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select></div>
+      <div class="row"><label for="lbl" class="lab" style="width:74px">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select></div>
+    </section>
+    <section>
+      <h2>Laser troubleshooting</h2>
+      <div id="diag">
+        <b id="diagSum" style="display:block;font-size:14px">Laser data: 0 packets received</b>
+        <pre id="diagLog">Connect the laser, then shoot once.</pre>
+        <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
+      </div>
+    </section>
+    <section>
+      <div class="row"><button id="newProj" class="danger">Start a new project</button></div>
+    </section>
   </div>
+  <div class="foot">1632 Drafting · Field Measure v13</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
   <div class="card">
-    <h3 id="sheetT">Export</h3>
-    <p class="note">DXF opens in Revit with Insert › Import CAD, units: inches. Walls, doors, windows, dimensions and room names come in on separate layers.</p>
-    <div class="row"><button id="xDxf" class="primary">Save DXF</button><button id="xCopy">Copy DXF</button></div>
+    <h3 id="sheetT">Export for Revit</h3>
+    <p class="note">In Revit: Insert, Import CAD, units inches. Walls, doors, windows, dimensions and room names come in on separate layers.</p>
+    <div class="row" style="margin-top:12px"><button id="xDxf" class="primary">Save DXF</button><button id="xCopy">Copy DXF</button></div>
     <div class="row"><button id="xCsv">Save wall list (CSV)</button><button id="xJson">Save project file</button></div>
-    <div class="row"><label class="btn" style="display:flex;align-items:center;flex:1 1 180px;justify-content:center">Open project file<input type="file" id="xLoad" accept=".json,application/json" hidden></label><button id="xClose">Close</button></div>
+    <div class="row"><label class="btn">Open project file<input type="file" id="xLoad" accept=".json,application/json" hidden></label><button id="xClose">Close</button></div>
   </div>
 </div>
 <div class="sheet" id="ask" role="dialog" aria-modal="true" aria-labelledby="askT">
   <div class="card"><h3 id="askT"></h3><p class="note" id="askB"></p>
-    <div class="row"><button id="askYes" class="primary">Yes</button><button id="askNo">Cancel</button></div></div>
+    <div class="row" style="margin-top:12px"><button id="askYes" class="primary">Yes</button><button id="askNo">Cancel</button></div></div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 
 <script>
 {
@@ -286,6 +341,8 @@ resetTurn();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
 function snap(){undo.push(JSON.stringify(P));if(undo.length>150)undo.shift()}
 function act(fn){snap();fn();save();renderAll()}
+// After editing a closed room, go back to the room that is still being measured.
+function resume(){if(geom(R()).closed){const o=[...P.rooms].reverse().find(x=>!geom(x).closed);if(o){P.active=o.id;resetTurn()}}}
 function getOp(){if(!selOp)return null;const r=roomById(selOp.room),op=r&&r.ops.find(o=>o.id===selOp.id);return op?{r,op}:null}
 
 /* ---------- geometry ---------- */
@@ -418,7 +475,7 @@ function prims(){
         }
       }
       // shared walls keep their dimension inside their own room, so the two rooms' numbers don't swap sides
-      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.shared?w.nIn:w.n,th:w.shared?0:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),len:w.L,r,sg:w.sg});
+      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.shared?w.nIn:w.n,th:w.shared?0:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':''),asm,u:w.u,len:w.L,r,sg:w.sg});
     }
     if(r.walls.length){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
@@ -471,13 +528,19 @@ const sc=([x,y])=>[V.ox+x*V.s,V.oy-y*V.s];
 const ws=([x,y])=>[(x-V.ox)/V.s,(V.oy-y)/V.s];
 function resize(){dpr=window.devicePixelRatio||1;W=plan.clientWidth;H=plan.clientHeight;cv.width=W*dpr;cv.height=H*dpr;draw()}
 const ro=new ResizeObserver(resize);ro.observe(plan);
-const FONT=' -apple-system,Segoe UI,sans-serif';
+const FONT=' Arial,Helvetica,sans-serif';
 // Label sizes follow the zoom like plotted text (dims about 4 1/2", names about 7" tall), clamped so they stay readable.
 function lblPx(){const k=P.lbl||1;return{dim:clamp(4.5*V.s*k,10,26),name:clamp(7*V.s*k,10,34),small:clamp(4*V.s*k,8,20)}}
 function pillText(txt,x,y,col,bold,size=13){
   ctx.font=(bold?'700 ':'600 ')+size.toFixed(1)+'px'+FONT;const tw=ctx.measureText(txt).width,pd=size*.32,hh=size*.78;
   ctx.fillStyle=css('--panel');ctx.globalAlpha=.92;ctx.fillRect(x-tw/2-pd,y-hh,tw+pd*2,hh*2);ctx.globalAlpha=1;
   ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y);
+}
+// A room's name tag: a box when the name fits the room on screen, a round handle when it does not.
+function tagBox(q,LP){
+  const p=sc(q.p),fs=LP.name;ctx.font='700 '+fs.toFixed(1)+'px'+FONT;const tw=ctx.measureText(q.txt).width;
+  if(tw>q.bw*V.s*.85||fs*2.6>q.bh*V.s)return{handle:true,p,x0:p[0]-13,y0:p[1]-13,x1:p[0]+13,y1:p[1]+13};
+  const pw=tw+fs*.9,ph=fs*1.55;return{p,fs,x0:p[0]-pw/2,y0:p[1]-ph/2,x1:p[0]+pw/2,y1:p[1]+ph/2};
 }
 function draw(){
   if(!W)return;
@@ -489,35 +552,42 @@ function draw(){
     for(let y=V.oy%px;y<H;y+=px){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5)}
     ctx.stroke();
   }
-  const cur=R(),so=getOp(),all=prims(),LP=lblPx();labelHits=[];
+  const cur=R(),so=getOp(),all=prims(),LP=lblPx(),poche=css('--poche'),paper=css('--panel');labelHits=[];
   const isSelW=q=>sel&&q.sg&&sel.room===q.r.id&&sel.seg===q.sg.i;
+  const tags=new Map();for(const q of all)if(q.t==='text'&&!q.small)tags.set(q.r.id,tagBox(q,LP));const tagList=[...tags.values()];
   for(const q of all)if(q.t==='poly'){
     ctx.beginPath();q.pts.forEach((p,i)=>{const s=sc(p);i?ctx.lineTo(...s):ctx.moveTo(...s)});ctx.closePath();
-    ctx.fillStyle=isSelW(q)?laser:ink;ctx.globalAlpha=isSelW(q)?.32:q.comp?.08:.16;ctx.fill();ctx.globalAlpha=1;
+    ctx.fillStyle=isSelW(q)?laser:poche;ctx.globalAlpha=isSelW(q)?.3:q.comp?.45:1;ctx.fill();ctx.globalAlpha=1;  // poche = cut wall
   }
   for(const q of all){
     const selW=isSelW(q),mine=q.r.id===cur.id,selO=so&&q.o&&q.o.id===so.op.id;
     if(q.t==='line'){
       const a=sc(q.a),b=sc(q.b);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);
-      ctx.strokeStyle=selO?laser:selW?laser:(q.L==='WALLS'?ink:mute);
-      ctx.lineWidth=q.L==='WALLS'?(selW?3:mine?2:1.5):(selO?2.5:1.5);
-      ctx.setLineDash(q.comp?[8,6]:[]);ctx.globalAlpha=mine||selO?1:.75;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      ctx.strokeStyle=selO||selW?laser:ink;
+      ctx.lineWidth=q.L==='WALLS'?(selW?2.5:1.5):(selO?2.2:1.2);
+      ctx.setLineDash(q.comp?[8,6]:[]);ctx.stroke();ctx.setLineDash([]);
     }else if(q.t==='arc'){
       const c=sc(q.c);ctx.beginPath();ctx.arc(c[0],c[1],q.rad*V.s,rad(-q.s),rad(-q.e),true);
       ctx.strokeStyle=selO?laser:mute;ctx.lineWidth=selO?1.5:1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
     }else if(q.t==='dim'){
-      const fs=LP.dim;ctx.font='700 '+fs.toFixed(1)+'px'+FONT;const tw=ctx.measureText(q.txt).width;
+      const txt=(q.asm?'≈ ':'')+q.txt,fs=LP.dim;ctx.font='700 '+fs.toFixed(1)+'px'+FONT;const tw=ctx.measureText(txt).width;
       if(!selW&&tw>q.len*V.s*1.15)continue;  // label longer than its wall on screen: hide it until you zoom in
-      const m=sc(q.mid),off=q.th*V.s+fs*.9+Math.abs(q.n[0])*(tw/2+fs*.3)+Math.abs(q.n[1])*fs*.8;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW,fs);
+      const off=q.th*V.s+fs*.9+Math.abs(q.n[0])*(tw/2+fs*.3)+Math.abs(q.n[1])*fs*.8;let px,py,ok=false;
+      for(const t of[.5,.28,.72,.5]){  // slide along the wall if a room name is in the way
+        const m=sc(add(q.mid,q.u,(t-.5)*q.len));px=m[0]+q.n[0]*off;py=m[1]-q.n[1]*off;
+        if(ok||!tagList.some(b=>px+tw/2+6>b.x0&&px-tw/2-6<b.x1&&py+fs>b.y0&&py-fs<b.y1))break;
+        if(t===.72)ok=true;
+      }
+      pillText(txt,px,py,selW?laser:ink,selW,fs);
     }else if(q.t==='text'){
-      const p=sc(q.p),fs=q.small?LP.small:LP.name;ctx.font=(q.small?'400 ':'600 ')+fs.toFixed(1)+'px'+FONT;
-      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s)){  // room too small for its name: draw a handle
-        if(q.small)continue;const R0=13,on=roomCard&&q.r.id===cur.id;ctx.beginPath();ctx.arc(p[0],p[1],R0,0,7);ctx.fillStyle=css('--panel');ctx.fill();ctx.strokeStyle=on?laser:css('--line');ctx.lineWidth=on?2:1;ctx.stroke();
-        ctx.font='700 13px'+FONT;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText((q.r.name.trim()[0]||'?').toUpperCase(),p[0],p[1]);labelHits.push({r:q.r,x0:p[0]-R0,y0:p[1]-R0,x1:p[0]+R0,y1:p[1]+R0});continue}
-      if(!q.small){const tw=ctx.measureText(q.txt).width,pw=tw+fs*.9,ph=fs*1.55,x0=p[0]-pw/2,y0=p[1]-ph/2,on=roomCard&&q.r.id===cur.id;
-        ctx.fillStyle=css('--panel');ctx.globalAlpha=.9;ctx.beginPath();ctx.roundRect?ctx.roundRect(x0,y0,pw,ph,ph/2):ctx.rect(x0,y0,pw,ph);ctx.fill();ctx.globalAlpha=1;
-        ctx.strokeStyle=on?laser:css('--line');ctx.lineWidth=on?2:1;ctx.stroke();labelHits.push({r:q.r,x0,y0,x1:x0+pw,y1:y0+ph})}
-      ctx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]+(q.small?LP.name*.6+fs*.6:0));
+      const tb=tags.get(q.r.id);if(!tb)continue;
+      if(q.small){if(tb.handle)continue;const fs=LP.small;ctx.font='400 '+fs.toFixed(1)+'px'+FONT;ctx.fillStyle=mute;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,tb.p[0],tb.y1+fs*.95);continue}
+      const on=roomCard&&q.r.id===cur.id;ctx.fillStyle=paper;ctx.strokeStyle=on?laser:ink;ctx.lineWidth=on?2.5:1;ctx.beginPath();
+      if(tb.handle)ctx.arc(tb.p[0],tb.p[1],13,0,7);else ctx.rect(Math.round(tb.x0)+.5,Math.round(tb.y0)+.5,Math.round(tb.x1-tb.x0),Math.round(tb.y1-tb.y0));  // boxed tag, like an element tag on the sheet
+      ctx.fill();ctx.stroke();
+      ctx.font='700 '+(tb.handle?13:tb.fs).toFixed(1)+'px'+FONT;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(tb.handle?(q.r.name.trim()[0]||'?').toUpperCase():q.txt,tb.p[0],tb.p[1]);
+      labelHits.push({r:q.r,x0:tb.x0,y0:tb.y0,x1:tb.x1,y1:tb.y1});
     }
   }
   // live dimensions for the opening being placed or edited
@@ -548,8 +618,8 @@ function bbox(){
   return{x0,y0,x1,y1};
 }
 function fit(){
-  const b=bbox(),w=Math.max(b.x1-b.x0,120),h=Math.max(b.y1-b.y0,120),px=70,pt=120,pb=120;  // room for the overlays
-  V.s=Math.min((W-2*px)/w,(H-pt-pb)/h,6);V.ox=W/2-(b.x0+b.x1)/2*V.s;V.oy=pt+(H-pt-pb)/2+(b.y0+b.y1)/2*V.s;draw();
+  const b=bbox(),w=Math.max(b.x1-b.x0,120),h=Math.max(b.y1-b.y0,120),px=96,pt=clamp($('readout').offsetHeight+36,120,200),pb=140;  // room for the reading card, the bar and the dimensions
+  V.s=Math.min((W-2*px)/w,(H-pt-pb)/h,4);V.ox=W/2-(b.x0+b.x1)/2*V.s;V.oy=pt+(H-pt-pb)/2+(b.y0+b.y1)/2*V.s;draw();
 }
 
 /* ---------- hit tests ---------- */
@@ -620,7 +690,7 @@ function endPtr(e){
   else if(gest.k==='move'){if(gest.moved<4){undo.pop();roomCard=true;sel=null;selOp=null;aim='wall';resetTurn()}else if(gest.snapTo)joinRooms(gest.room,gest.snapTo);else{gest.room.x=Math.round(gest.room.x*2)/2;gest.room.y=Math.round(gest.room.y*2)/2;cleanInt()}save();renderAll()}
   else if(gest.k==='pan'&&gest.moved<8){
     const h=hitWall(e.offsetX,e.offsetY);
-    selOp=null;roomCard=false;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else sel=null;
+    selOp=null;roomCard=false;if(h){sel={room:h.room,seg:h.seg};P.active=h.room;aim='wall';resetTurn()}else{sel=null;aim='wall';resume()}
     renderAll();
   }
   gest=null;
@@ -673,7 +743,7 @@ function reading(inches,src){
   if(src==='laser'&&lastR.v===inches&&now-lastR.t<1000)return;  // the laser can repeat a packet
   lastR={v:inches,t:now};
   if(src==='laser')beep();
-  const big=$('last');big.textContent=fmt(inches);big.classList.add('flash');setTimeout(()=>big.classList.remove('flash'),500);
+  const big=$('last');big.hidden=false;big.textContent=fmt(inches);big.classList.add('flash');setTimeout(()=>big.classList.remove('flash'),500);
   const r=R(),so=getOp();
   if((aim==='off'||aim==='w')&&so){
     const w=wallsW(so.r).S.find(x=>x.sg.i===so.op.wall),L=w?w.L:Infinity;
@@ -683,8 +753,8 @@ function reading(inches,src){
   if(aim==='ceil'){aim='wall';act(()=>{r.ceil=inches});return}
   if(aim==='wlen'&&sel&&sel.room===r.id&&sel.seg<r.walls.length){aim='wall';act(()=>{const w=r.walls[sel.seg];w.len=inches;delete w.assumed});return}
   if(aim==='thk'){aim='wall';setThk(inches,false);return}
-  if(geom(r).closed){toast('Room is closed. Tap + Room or Reopen.');return}
-  act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null});
+  if(geom(r).closed){resume();if(R()!==r){roomCard=false;sel=null;return reading(inches,'again')}toast('This room is closed. Tap New room to keep measuring.');return}
+  act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null;roomCard=false});
   pending=P.auto;renderAll();
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
@@ -697,17 +767,22 @@ function parsePacket(u){
 
 /* ---------- Bluetooth ---------- */
 let dev=null;const hooked=new WeakSet();
-function bt(state,text){$('shootBtn').disabled=state!=='on';$('bt').className='pill '+state;$('btText').textContent=text;$('connect').textContent=state==='on'?'Disconnect':'Connect laser'}
+// One status button in the header; the bar's first button reads Connect until the laser is on, then Shoot.
+function bt(state,text){
+  $('connect').className=state==='on'?'live':state==='busy'?'busy':'primary';$('btText').textContent=state?text:'Connect laser';
+  const sb=$('shootBtn');sb.classList.toggle('off',state!=='on');sb.disabled=state==='busy';sb.querySelector('span').textContent=state==='on'?'Shoot':state==='busy'?'Wait':'Connect';
+  if(!state&&text==='Laser disconnected')toast('Laser disconnected. Tap Connect to reconnect.');
+}
 const LOG=[];let pkts=0,used=0,hb=0,laserOn=false;
 const MEAS=new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]);  // same as pressing the laser's button
 // Remote shot: first press turns the laser on (meter reports it), second press measures. The result arrives as a normal event.
 async function shoot(){const ch=window.__ch;if(!ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}
   const b=$('shootBtn');b.disabled=true;
   try{if(!laserOn){await send(ch,MEAS,'laser on');const t=Date.now();while(!laserOn&&Date.now()-t<1500)await new Promise(r=>setTimeout(r,50))}await send(ch,MEAS,'measure')}
-  finally{setTimeout(()=>{b.disabled=!(dev&&dev.gatt.connected)},500)}}
+  finally{setTimeout(()=>{b.disabled=false},500)}}
 
 const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
-function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`;if(dev&&dev.gatt.connected)$('btText').textContent=(dev.name||'Laser')+' · '+pkts+' packets'}
+function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`}
 function onPacket(ev){
   const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);pkts++;
   const v=parsePacket(u);if(isHeartbeat(u)){pkts--;hb++;$('diagSum').textContent=`Laser data: ${pkts} packets, ${used} used, ${hb} heartbeats`;return}
@@ -743,18 +818,22 @@ async function onDisc(){
   for(let i=0;i<5;i++){bt('busy','Reconnecting…');try{await attach();return}catch(e){await new Promise(r=>setTimeout(r,2000))}}
   bt('','Laser disconnected');
 }
-$('shootBtn').onclick=shoot;
+const connected=()=>!!(dev&&dev.gatt.connected);
+$('shootBtn').onclick=()=>{connected()?shoot():connectLaser()};
 $('diagCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));toast('Log copied')}catch(e){toast('Copy blocked. Screenshot the log instead.')}};
 $('diagAlt').onclick=()=>{if(!window.__ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}send(window.__ch,new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]),'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
-$('connect').onclick=async()=>{
+async function connectLaser(){
   beep();
-  if(dev&&dev.gatt.connected){const d=dev;dev=null;d.gatt.disconnect();bt('','Laser off');return}
-  if(!navigator.bluetooth){$('btNote').textContent='This browser has no Bluetooth. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';return}
+  if(!navigator.bluetooth){$('btNote').textContent='This browser can’t use Bluetooth. On iPad, open this page in the free Bluefy browser. You can still type measurements here.';showType(false);return}
   try{
     dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'GLM'},{namePrefix:'Bosch'},{services:[SVC]}],optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',onDisc);
     await attach();$('btNote').textContent='';
-  }catch(e){bt('','Laser off');if(e.name!=='NotFoundError')$('btNote').textContent='Could not connect: '+e.message+'. Turn the laser’s Bluetooth on and close the Bosch app on your phone.'}
+  }catch(e){bt('','Laser off');if(e.name!=='NotFoundError')$('btNote').textContent='Could not connect ('+e.message+'). Turn on the laser’s Bluetooth and close the Bosch app on your phone, then try again.'}
+}
+$('connect').onclick=()=>{
+  if(connected())ask('Disconnect '+(dev.name||'the laser')+'?','You can connect again any time.',()=>{const d=dev;dev=null;d.gatt.disconnect();bt('','Laser off')});
+  else connectLaser();
 };
 
 /* ---------- panel ---------- */
@@ -768,7 +847,7 @@ function renderAll(){
   $('ceilV').textContent=fmt(r.ceil);
   const segs=g.segs,selHere=sel&&sel.room===r.id&&segs.find(s=>s.i===sel.seg);
   $('walls').innerHTML=segs.map(s=>{const t=thkOf(r,s.i),tt=(s.i===0||s.computed?'':turnText(r.walls[s.i].turn)+' · ')+(t?fmt(t):'line')+(!s.computed&&r.walls[s.i].assumed?' · copied':'');return`<li class="${selHere&&selHere.i===s.i?'sel':''}"><span class="wn" data-sel="${s.i}">W${s.i+1}</span>${s.computed?`<span>${fmt(s.len)} calc</span>`:`<input data-len="${s.i}" value="${esc(fmt(s.len))}" aria-label="Wall ${s.i+1} length">`}<span class="turn" data-sel="${s.i}">${esc(tt)}</span>${s.computed?'<span></span>':`<button class="x" data-del="${s.i}" aria-label="Delete wall ${s.i+1}">×</button>`}</li>`}).join('');
-  $('wallsNote').textContent=r.walls.length?(g.closed?'':'Next wall turns '+turnText(pending)+'. Change it with the corner buttons before you shoot.'):'Shoot the first wall. Stand in a corner and aim along the wall to the next corner.';
+  $('wallsNote').textContent=r.walls.length?(g.closed?'':'Next wall turns '+turnText(pending)+'. Tap Turn on the bar to change it before you shoot.'):'Shoot the first wall. Stand in a corner and aim along the wall to the next corner.';
   // thickness: shows the selected wall, or the room's default
   const tv=selHere?thkOf(r,selHere.i):r.thk;
   const opts=THK.slice();if(!opts.some(o=>Math.abs(o[0]-tv)<1e-6))opts.push([tv,fmt(tv)+' custom']);
@@ -778,22 +857,22 @@ function renderAll(){
   $('thkNote').textContent=selHere?((selHere.i<r.walls.length?r.walls[selHere.i].int:r.calcInt)?'Interior wall, shared with the next room. ':'Exterior wall. ')+`Changing thickness here affects W${selHere.i+1} only.`:'Tap a wall to set it alone.';
   const c=$('closure');
   const asmN=r.walls.filter(w=>w.assumed).length;
-  if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed). Tap one and shoot it to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${(g.area/144).toFixed(1)} sf.`;
+  if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed, marked ≈). Tap one, then Re-measure, to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${(g.area/144).toFixed(1)} sf.`;
   else if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${(g.area/144).toFixed(1)} sf.`}
   else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${(g.area/144).toFixed(1)} sf.`;
   else c.textContent=r.walls.length===2?'Square room? Tap Close room now: the other two walls are copied from these.':r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
-$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
+  $('closeWall').hidden=g.closed||r.walls.length<2;$('reopen').hidden=!g.closed;$('closeRow').hidden=$('closeWall').hidden&&$('reopen').hidden;
   // inspector card on the plan: the tapped wall or opening
   const selSeg=selHere&&segs.find(x=>x.i===selHere.i);
   const rc=roomCard&&!so&&!selSeg;
   $('insp').hidden=!(so||selSeg||rc);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;$('roomEdit').hidden=!rc;
-  if(rc){$('opTitle').textContent='Room';$('opNote').textContent=''}
+  if(rc){$('opTitle').textContent='Room'+(g.closed?' · '+(g.area/144).toFixed(0)+' sf':'');$('opNote').textContent=''}
   if(so){
     $('opTitle').textContent=(so.op.type==='door'?'Door':'Window')+' · '+so.r.name+' W'+(so.op.wall+1);
     $('offV').textContent=fmt(so.op.off);$('wV').textContent=fmt(so.op.w);
     $('tyDoor').classList.toggle('on',so.op.type==='door');$('tyWin').classList.toggle('on',so.op.type!=='door');
     $('doorRow').hidden=so.op.type!=='door';
-    $('flipS').textContent=so.op.out?'↗ Swings out':'↙ Swings in';
+    $('flipS').textContent=so.op.out?'Swings out':'Swings in';
     $('opNote').textContent='Tap a field, then shoot or type it. Or drag the opening in the plan.';
   }else if(selSeg){
     $('opTitle').textContent='W'+(selSeg.i+1)+' · '+r.name;
@@ -803,11 +882,14 @@ $('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.close
   const listW=so?so.op.wall:selHere?selHere.i:null,listR=so?so.r:r;
   $('ops').innerHTML=listW==null?'':listR.ops.filter(o=>o.wall===listW).sort((x,y)=>x.off-y.off).map(o=>`<li class="${so&&so.op.id===o.id?'sel':''}"><span class="wn" data-op="${esc(o.id)}">${o.type==='door'?'Door':'Win'}</span><span data-op="${esc(o.id)}">${esc(fmt(o.off))} + ${esc(fmt(o.w))}</span><span></span><button class="x" data-delop="${esc(o.id)}" aria-label="Delete opening">×</button></li>`).join('');
   document.querySelectorAll('.field').forEach(f=>f.classList.toggle('aim',f.dataset.f===aim));
-  const names={wall:g.closed?'nothing. Room closed, tap New room':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',wlen:sel?'W'+(sel.seg+1)+' length':'wall length',thk:'Wall thickness (type it below)'};
-  $('target').innerHTML='Next shot goes to <b>'+esc(names[aim])+'</b>';
+  const openRoom=[...P.rooms].reverse().find(x=>!geom(x).closed);
+  const names={wall:'Wall '+(r.walls.length+1),off:'distance from the corner',w:'opening width',ceil:'ceiling height',wlen:sel?'W'+(sel.seg+1)+' length':'wall length'};
+  $('target').innerHTML=aim==='thk'?'Type the <b>wall thickness</b> below':aim==='wall'&&g.closed?(openRoom?'Editing '+esc(r.name)+'. Close the card to go back to <b>'+esc(openRoom.name)+'</b>.':esc(r.name)+' is closed. Tap <b>New room</b> for the next one.'):'Next shot: <b>'+esc(names[aim])+'</b>'+(aim==='wall'&&r.walls.length===0?' of '+esc(r.name):'');
+  $('empty').hidden=P.rooms.some(x=>x.walls.length)||!$('manual').hidden;
+  $('wallsTitle').textContent='Walls in '+r.name;
   const ang=Math.abs(pending)||Math.abs(+$('ang').value||90),as=ang===90?'':' '+ang+'°',tb=$('turnBtn');
-  tb.disabled=g.closed;tb.firstChild.textContent=pending>0?'↱':pending<0?'↰':'↑';tb.lastChild.textContent=pending>0?'Right'+as:pending<0?'Left'+as:'Straight';
-  const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<2;bc.lastChild.textContent=g.closed?'New room':'Close room';bc.firstChild.textContent=g.closed?'+':'⬚';
+  tb.disabled=g.closed;tb.querySelector('use').setAttribute('href',pending>0?'#i-right':pending<0?'#i-left':'#i-straight');tb.querySelector('span').textContent=pending>0?'Right'+as:pending<0?'Left'+as:'Straight';
+  const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<2;bc.querySelector('span').textContent=g.closed?'New room':'Close room';bc.querySelector('use').setAttribute('href',g.closed?'#i-plus':'#i-close');
   draw();
 }
 $('rooms').onclick=e=>{const b=e.target.closest('[data-room]');if(b){P.active=b.dataset.room;sel=null;selOp=null;roomCard=true;aim='wall';resetTurn();save();menu(false);renderAll()}};
@@ -828,7 +910,7 @@ $('ang').onchange=()=>{if(pending)pending=Math.sign(pending)*Math.abs(+$('ang').
 $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
 $('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
 $('lbl').onchange=e=>{P.lbl=+e.target.value;save();draw()};
-$('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';renderAll();$('mval').focus();return}setThk(+e.target.value,false)};
+$('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';showType(true);return}setThk(+e.target.value,false)};
 $('extT').onchange=e=>act(()=>{P.extT=+e.target.value;P.rooms.forEach(r=>{r.thk=null})});
 $('intT').onchange=e=>act(()=>{P.intT=+e.target.value});
 $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
@@ -868,11 +950,13 @@ function joinRooms(room,sn){
 function cleanInt(){for(const X of allWalls())for(const w of X.S){const i=w.sg.i,isInt=i<X.r.walls.length?X.r.walls[i].int:X.r.calcInt;if(isInt&&!w.shared)setInt(X.r,i,false)}}
 /* ---------- layout controls ---------- */
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
-$('inspClose').onclick=()=>{sel=null;selOp=null;roomCard=false;aim='wall';renderAll()};
+$('inspClose').onclick=()=>{sel=null;selOp=null;roomCard=false;aim='wall';resume();save();renderAll()};
 // menu drawer
 const menu=open=>{$('drawer').classList.toggle('open',open);$('scrim').hidden=!open;$('menuBtn').setAttribute('aria-expanded',open);$('drawer').setAttribute('aria-hidden',!open)};
 $('menuBtn').onclick=()=>menu(true);$('menuClose').onclick=$('scrim').onclick=()=>menu(false);
-$('typeBtn').onclick=()=>{const f=$('manual');f.hidden=!f.hidden;$('typeBtn').hidden=!f.hidden;if(!f.hidden)$('mval').focus()};
+function showType(focus){$('manual').hidden=false;$('typeBtn').hidden=true;renderAll();if(focus)$('mval').focus()}
+$('typeBtn').onclick=()=>showType(true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('ask').classList.contains('open'))$('askNo').click();else if($('sheet').classList.contains('open'))$('xClose').click();else if($('drawer').classList.contains('open'))menu(false);else if(!$('insp').hidden)$('inspClose').click()});
 // Two shots = length and width: the opposite walls are copied (parallelogram rule, a rectangle at 90°).
 function closeRoom(r){
   if(r.walls.length===2)act(()=>{const a=r.walls[1].turn||P.auto||90;r.walls.push({len:r.walls[0].len,turn:180-a,assumed:true},{len:r.walls[1].len,turn:a,assumed:true});r.closed='adjust';sel=null});
@@ -889,7 +973,7 @@ function dxf(){
   for(const q of prims()){
     if(q.t==='line')o.push('0','LINE','8',q.comp?'WALLS-CALC':q.L,'10',n(q.a[0]),'20',n(q.a[1]),'30','0','11',n(q.b[0]),'21',n(q.b[1]),'31','0');
     else if(q.t==='arc')o.push('0','ARC','8',q.L,'10',n(q.c[0]),'20',n(q.c[1]),'30','0','40',n(q.rad),'50',n((q.s+360)%360),'51',n((q.e+360)%360));
-    else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40','4','1',q.txt,'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
+    else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40','4','1',q.txt+(q.asm?' (copied)':''),'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
     else if(q.t==='text'){const y=q.p[1]-(q.small?10:0);o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(y),'30','0','40',q.small?'4':'6','1',q.txt,'72','1','11',n(q.p[0]),'21',n(y),'31','0')}
   }
   o.push('0','ENDSEC','0','EOF');return o.join('\r\n')+'\r\n';
@@ -910,9 +994,8 @@ $('xDxf').onclick=()=>deliver(fname('.dxf'),dxf(),'application/dxf');
 $('xCsv').onclick=()=>deliver(fname('.csv'),csv(),'text/csv');
 $('xJson').onclick=()=>deliver(fname('.json'),JSON.stringify(P,null,1),'application/json');
 $('xCopy').onclick=async()=>{try{await navigator.clipboard.writeText(dxf());toast('DXF copied')}catch(e){toast('Copy was blocked here')}};
-$('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rooms))throw 0;act(()=>{P=d;fixup();sel=null;selOp=null;resetTurn()});$('sheet').classList.remove('open');setTimeout(fit,50)}catch(err){toast('That is not a Field Measure project file')}e.target.value=''};
+$('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rooms))throw 0;act(()=>{P=d;fixup();sel=null;selOp=null;resetTurn()});$('sheet').classList.remove('open');setTimeout(fit,50)}catch(err){toast('That file is not a Field Measure project')}e.target.value=''};
 
-if(!navigator.bluetooth)$('btNote').textContent='No Bluetooth in this browser. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';
 renderAll();requestAnimationFrame(()=>{resize();fit()});
 window.__fm={get P(){return P},get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
