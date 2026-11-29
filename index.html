@@ -76,7 +76,7 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>· 1632 Drafting</small></h1>
+  <h1>Field Measure <small>· 1632 Drafting · v3</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <button id="undo">Undo</button>
   <button id="fit">Fit</button>
@@ -105,6 +105,10 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
         <button type="submit">Enter</button>
       </form>
       <p class="note" id="btNote"></p>
+      <details id="diag" style="margin-top:8px"><summary class="note" id="diagSum" style="cursor:pointer">Laser data: 0 packets received</summary>
+        <pre id="diagLog" style="font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px;-webkit-user-select:text;user-select:text">Connect the laser, then shoot once.</pre>
+        <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
+      </details>
     </section>
     <section>
       <h2>Next corner</h2>
@@ -562,7 +566,8 @@ function reading(inches,src){
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
 function parsePacket(u){
-  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10||u[3]!==0x06)return null;
+  // C0 55 10 <status> .. .. .. <float32 LE metres at byte 7>. Status 02 = no valid reading.
+  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10||u[3]===0x02)return null;
   const m=new DataView(u.buffer,u.byteOffset,u.byteLength).getFloat32(7,true);
   return isFinite(m)&&m>0&&m<300?m/0.0254:null;
 }
@@ -570,12 +575,32 @@ function parsePacket(u){
 /* ---------- Bluetooth ---------- */
 let dev=null;const hooked=new WeakSet();
 function bt(state,text){$('bt').className='pill '+state;$('btText').textContent=text;$('connect').textContent=state==='on'?'Disconnect':'Connect laser'}
+const LOG=[];let pkts=0,used=0;
+const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
+function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`}
+function onPacket(ev){
+  const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);pkts++;
+  const v=parsePacket(u);log((ev.target.uuid||'').slice(4,8)+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
+  if(v!=null){used++;reading(v,'laser')}
+}
+async function send(ch,bytes,label){
+  try{if(ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(bytes);else await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok')}
+  catch(e){try{await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok (with response)')}catch(e2){log('→ '+label+' failed: '+e2.message)}}
+}
 async function attach(){
   bt('busy','Connecting…');
-  const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(SVC),ch=await svc.getCharacteristic(CHR);
-  if(!hooked.has(ch)){hooked.add(ch);ch.addEventListener('characteristicvaluechanged',ev=>{const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);const v=parsePacket(u);if(v!=null)reading(v,'laser')})}
-  await ch.startNotifications();
-  try{await(ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(SYNC):ch.writeValue(SYNC))}catch(e){await ch.writeValue(SYNC)}
+  const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(SVC);
+  let chars=[];try{chars=await svc.getCharacteristics()}catch(e){log('list characteristics failed: '+e.message)}
+  let ch=chars.find(c=>c.uuid===CHR);if(!ch)ch=await svc.getCharacteristic(CHR);if(!chars.includes(ch))chars.push(ch);
+  for(const c of chars){
+    const pr=c.properties||{};log('char '+c.uuid.slice(4,8)+(pr.notify?' notify':'')+(pr.indicate?' indicate':'')+(pr.write?' write':'')+(pr.writeWithoutResponse?' writeNoResp':''));
+    if(c!==ch&&!(pr.notify||pr.indicate))continue;
+    if(!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
+    try{await c.startNotifications();log('listening on '+c.uuid.slice(4,8))}catch(e){log('listen failed on '+c.uuid.slice(4,8)+': '+e.message)}
+  }
+  await send(ch,SYNC,'sync');
+  setTimeout(()=>{if(dev&&dev.gatt.connected&&!pkts)send(ch,SYNC,'sync again')},1500);
+  window.__ch=ch;
   bt('on',(dev.name||'Laser')+' connected');
 }
 async function onDisc(){
@@ -583,6 +608,8 @@ async function onDisc(){
   for(let i=0;i<5;i++){bt('busy','Reconnecting…');try{await attach();return}catch(e){await new Promise(r=>setTimeout(r,2000))}}
   bt('','Laser disconnected');
 }
+$('diagCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));toast('Log copied')}catch(e){toast('Copy blocked. Screenshot the log instead.')}};
+$('diagAlt').onclick=()=>{if(!window.__ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}send(window.__ch,new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]),'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
 $('connect').onclick=async()=>{
   beep();
   if(dev&&dev.gatt.connected){const d=dev;dev=null;d.gatt.disconnect();bt('','Laser not connected');return}
