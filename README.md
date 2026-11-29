@@ -6,5 +6,6 @@ Open https://drafting1632.github.io/field-measure/ in the Bluefy browser (Safari
 
 - `index.html` is the whole app. `sw.js` keeps a copy for working without signal.
 - `tests/` checks it in desktop Chrome: `python tests/run_all.py`.
-- `CLAUDE.md` explains how it is built and what comes next (Send to Revit).
+- **Send to Revit** (Export) saves one job file for the whole house. `revit/FieldMeasureImport.cs` builds it in Revit as real walls, doors, windows, rooms, stairs and fixtures on the Existing phase.
+- `CLAUDE.md` explains how it is built, the job file, and the importer.
 - Projects save on the iPad. Export a project file to back one up.

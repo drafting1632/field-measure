@@ -7,7 +7,7 @@ controls it.
 
 - Live: https://drafting1632.github.io/field-measure/ (GitHub Pages, `main`, repo root)
 - Opened in the **Bluefy** browser on the iPad. Safari has no Web Bluetooth.
-- Current version: **v15**. The version is the text `Field Measure vN` in the menu footer.
+- Current version: **v16**. The version is the text `Field Measure vN` in the menu footer.
 
 ## Working with the owner
 
@@ -25,7 +25,8 @@ controls it.
 | `index.html` | The whole app: CSS, markup and one `<script>` block. No build step. |
 | `sw.js` | Service worker. Network first, falls back to the saved copy when there is no signal. |
 | `manifest.json`, `icon*.png`, `icon.svg`, `1632-mark.svg` | Home screen icon and brand mark. |
-| `tests/` | Playwright tests (Python). Desktop Chrome with a simulated laser. |
+| `tests/` | Playwright tests (Python). Desktop Chrome with a simulated laser. Run on Windows and Linux: the laser mock replaces `navigator.bluetooth` with `Object.defineProperty`, and screenshots go to `SHOTS`. |
+| `revit/FieldMeasureImport.cs` | The Revit importer for Send to Revit. Same code as the rvt-mcp module `field_measure_import` on the desktop PC; change both together. |
 
 ## Release steps
 
@@ -72,10 +73,40 @@ connected. Wall fill is `#d3d3d3`.
 ## Not yet verified on the real iPad
 
 Photos (camera from "+ Photo"), offline reopen in airplane mode, the plan sheet
-share sheet, the in-app Shoot button, stairs and floors, and how stacked floors
-land in Revit from DXF.
+share sheet, the in-app Shoot button, stairs and floors, how stacked floors
+land in Revit from DXF, and the Send to Revit share sheet (v16).
 
-## Next: Send to Revit
+## Send to Revit (built in v16)
+
+Export, Send to Revit saves `<project> - Send to Revit.json` (`revitJob()`):
+format `1632-field-measure-revit`, version 2, world inches. It holds `floors`
+and `levels` (basements B, B2..; then L1, L2..; L1/L2 map to `T.O F.F LEVEL 1/2`,
+B to `BASEMENT FLOOR`), `walls` (measured inside face of the owner room, `out`
+= the side it grows to, `thk`, `role` exterior/interior/line, `assumed`, `calc`),
+`joins` (corners), `openings` (on the wall piece that holds them: width, height,
+sill, kind swing/window/cased, hinge, swingInto, roomSide), `rooms` (point
+inside and outside any closet, polygon, net area, ceiling, note), `stairs` and
+`fixtures`. Collinear outside walls of neighbouring rooms are merged into one
+wall so partitions meet them as a T. `tests/test_revit.py` checks all of it.
+
+The importer (`revit/FieldMeasureImport.cs`, rvt-mcp module
+`field_measure_import`): `FMImport.Build(doc, job, opt)` inside one transaction,
+then `FMImport.BuildStairs(doc, job, opt, notes)` with no transaction open, all
+inside one TransactionGroup. Tested 2026-11-29 on a 2-floor test house in a new
+project made from a copy of the BRAND template (Revit cannot start a project
+from the template while that file is open). Every wall face landed on the shot
+line, doors hinged and swung as shot, room areas matched the app.
+
+Defaults, each overridable in `opt`: outside 2x4 `Exterior - Vinyl Siding on
+3.5" Wood Stud`, 2x6 `Exterior - Wood Shingle on Wood Stud`, block `Generic -
+8" Masonry`; interior = closest partition type; window sill 36" and head 80"
+when not shot; wall tops at the template ceiling levels (`wallTopFromCeiling`
+uses the shot ceiling instead); room names upper case; fixtures per the
+`FixtureDefaults` table; field notes are listed, not placed. No real house has
+been imported yet. Still to do: the pyRevit button, and door kinds (pocket,
+bifold, sliding) in the app, which the importer already handles.
+
+### Background (the plan as agreed)
 
 Goal in the owner's words: go to the house, measure, and everything falls into
 place in Revit. The DXF export only gives lines to trace, so the template's
@@ -102,10 +133,10 @@ What is known about the template (read from the open file on 2026-11-29):
 - Sheets are `PP.00` cover through `PP.08`, including existing + proposed floor
   plans for L.1 and L.2.
 
-Still to read from the template before writing the export: exact wall type
-names and thicknesses, exact level names, door and window family and type
-names, the room tag family, and whether plumbing fixtures and casework families
-are loaded. With rvt-mcp connected this is a few read calls. Do not guess them.
+The wall types, levels, door and window families, room tag and fixture
+families used above were read from the template on 2026-11-29. Read them again
+before changing the defaults; do not guess them. Several door and window type
+names do not match their real sizes, so the importer matches by Width and Height.
 
 Rules for the importer:
 

@@ -16,7 +16,7 @@ MOCK = """
   };
   const dev = { name: 'GLM 50-27 CG', addEventListener(){},
     gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch, getCharacteristics: async () => [ch] }) }), disconnect(){} } };
-  navigator.bluetooth = { requestDevice: async opts => { window.__opts = opts; return dev; } };
+  Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async opts => { window.__opts = opts; return dev; } } });
   window.__shoot = hex => {
     const b = new Uint8Array(hex.match(/../g).map(h => parseInt(h, 16)));
     const value = new DataView(b.buffer);
@@ -164,22 +164,22 @@ with sync_playwright() as p:
 
     d = pg.evaluate("__fm.dxf()")
     check(d.count("\r\nLINE\r\n") >= 14 and "\r\nARC\r\n" in d and "DOORS" in d and d.strip().endswith("EOF"), "DXF has walls, door arc, layers")
-    open("/home/claude/tests/out.dxf", "w", newline="").write(d)
+    open(SHOTS + "/out.dxf", "w", newline="").write(d)
 
     # persistence
     pg.reload(); pg.wait_for_timeout(200)
     check(len(pg.evaluate("__fm.P.rooms")) == 3, "project survives reload")
 
     pg.evaluate("document.querySelector(\"[data-room]\").click()"); pg.click("#fit"); pg.wait_for_timeout(100)
-    pg.screenshot(path="/home/claude/tests/ipad.png")
+    pg.screenshot(path=SHOTS + "/ipad.png")
     tab("walls"); pg.click("[data-sel='0']"); pg.wait_for_timeout(260)
-    pg.wait_for_timeout(100); pg.screenshot(path="/home/claude/tests/ipad_insp.png")
+    pg.wait_for_timeout(100); pg.screenshot(path=SHOTS + "/ipad_insp.png")
     pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(150)
     sw = pg.evaluate("document.documentElement.scrollWidth")
     check(sw <= 390, f"no sideways scroll on a phone ({sw})")
-    pg.screenshot(path="/home/claude/tests/phone.png")
+    pg.screenshot(path=SHOTS + "/phone.png")
     pg.emulate_media(color_scheme="dark"); pg.set_viewport_size({"width": 1180, "height": 820}); pg.wait_for_timeout(150)
-    pg.screenshot(path="/home/claude/tests/dark.png")
+    pg.screenshot(path=SHOTS + "/dark.png")
 
     check(not errors, "no script errors " + str(errors))
     b.close()

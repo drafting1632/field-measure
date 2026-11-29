@@ -46,7 +46,7 @@ with sync_playwright() as p:
     pg.click("#fit"); pg.wait_for_timeout(80)
     drawn = pg.evaluate("""(()=>{const T=[],f=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t,...a){T.push(t);return f.call(this,t,...a)};document.getElementById('fit').click();CanvasRenderingContext2D.prototype.fillText=f;return T})()""")
     check(any("131 sf net" in t for t in drawn), "room name is actually drawn on screen")
-    pg.screenshot(path="/home/claude/tests/closet.png")
+    pg.screenshot(path=SHOTS + "/closet.png")
     # an unfinished room exists (1 wall). Open the bedroom card, close it: measuring goes back to the unfinished room
     pg.evaluate("document.getElementById('fit').click()"); pg.wait_for_timeout(60)
     h = pg.evaluate("__fm.labelHits.find(h=>h.r.id===__fm.P.rooms[0].id)")

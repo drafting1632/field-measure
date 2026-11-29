@@ -20,7 +20,7 @@ MOCK = """
       } } };
   const dev = { name: 'GLM 50-27 CG', addEventListener(){}, gatt: { connected: true,
     connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async () => ch, getCharacteristics: async () => [ch] }) }), disconnect(){} } };
-  navigator.bluetooth = { requestDevice: async () => dev };
+  Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async () => dev } });
 })();
 """.replace("%STATUS%", str(packet(2, 1, 0.0))).replace("%RESULT%", str(packet(6, 0, 3.048)))
 
@@ -82,7 +82,7 @@ with sync_playwright() as p:
     d = pg.evaluate("__fm.dxf()")
     check(d.count("\r\nARC\r\n") == 1, "door drawn once in DXF")
     pg.evaluate("document.getElementById('fit').click()"); pg.wait_for_timeout(80)
-    pg.screenshot(path="/home/claude/tests/join.png")
+    pg.screenshot(path=SHOTS + "/join.png")
     # drag B far away: the walls go back to exterior
     c = pg.evaluate("__fm.sc(__fm.toW(__fm.P.rooms[1],[48,-60]))"); x, y = rc[0] + c[0], rc[1] + c[1]
     pg.mouse.move(x, y); pg.mouse.down()

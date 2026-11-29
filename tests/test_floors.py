@@ -78,13 +78,13 @@ with sync_playwright() as p:
     d2 = pg.evaluate("__fm.dxf()"); c = pg.evaluate("__fm.csv()")
     check("STAIRS" in d2 and "\r\nDN\r\n" in d2 and "\r\nUP\r\n" not in d2, "Floor 2 DXF has the stair on a STAIRS layer, marked DN")
     check("Floor 2,Room 2,W1" in c and "Floor 1,Room 1,W1" in c and "Floor 1,Stair 1,42.000,130.000,15" in c, "CSV lists both floors and the stair")
-    pg.click("#fit"); pg.wait_for_timeout(80); pg.screenshot(path="/home/claude/tests/floor2.png")
+    pg.click("#fit"); pg.wait_for_timeout(80); pg.screenshot(path=SHOTS + "/floor2.png")
 
     # back to Floor 1 from the top bar
     pg.select_option("#floorSel", label="Floor 1"); pg.wait_for_timeout(120)
     st = pg.evaluate("[__fm.floorName(),__fm.rooms().map(r=>r.name),__fm.prims().filter(q=>q.t==='note').map(q=>q.txt)]")
     check(st == ["Floor 1", ["Room 1"], ["UP"]], f"back on Floor 1 {st}")
-    pg.screenshot(path="/home/claude/tests/floor1.png")
+    pg.screenshot(path=SHOTS + "/floor1.png")
     # basement from the list; then delete it
     pg.select_option("#floorSel", "+down"); pg.wait_for_timeout(120)
     check(pg.evaluate("__fm.P.floors.map(f=>f.name)") == ["Basement", "Floor 1", "Floor 2"], "a floor below is added as Basement")

@@ -352,15 +352,17 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
       </ul>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v15</div>
+  <div class="foot">1632 Drafting · Field Measure v16</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
   <div class="card">
     <h3 id="sheetT">Export</h3>
-    <p class="note">In Revit: Insert, Import CAD, units inches. Walls, doors, windows, stairs, dimensions and room names come in on separate layers.</p>
+    <p class="note">Send to Revit makes one file for the whole house, every floor. Save it to the project's Drive folder. In Revit it becomes real walls, doors, windows, rooms, stairs and fixtures on the Existing phase.</p>
+    <div class="row" style="margin-top:12px"><button id="xRevit" class="primary">Send to Revit</button></div>
+    <p class="note" style="margin-top:14px">DXF is a drawing to trace over: Insert, Import CAD, units inches.</p>
     <p class="note" id="xNote"></p>
-    <div class="row" style="margin-top:12px"><button id="xDxf" class="primary">Save DXF</button><button id="xCopy">Copy DXF</button></div>
+    <div class="row"><button id="xDxf">Save DXF</button><button id="xCopy">Copy DXF</button></div>
     <div class="row"><button id="xPng">Save plan sheet (picture)</button><button id="xCsv">Save wall list (CSV)</button></div>
     <div class="row"><button id="xJson">Save project file</button></div>
     <div class="row"><label class="btn">Open project file<input type="file" id="xLoad" accept=".json,application/json" hidden></label><button id="xClose">Close</button></div>
@@ -1392,6 +1394,84 @@ function csv(){
   if(P.stairs.length){rows.push([],['floor','stair','width_in','run_in','risers','tread_in','goes_up_to']);P.stairs.forEach((s,i)=>{const n=Math.max(2,s.risers|0),ab=floorAbove(s.floor);rows.push([floorName(s.floor),'Stair '+(i+1),s.w.toFixed(3),s.run.toFixed(3),n,(s.run/(n-1)).toFixed(3),ab?ab.name:''])})}
   return rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n');
 }
+/* ---------- Send to Revit ---------- */
+// One job file for the whole house, read by the Revit importer (rvt-mcp module field_measure_import).
+// Everything is worked out here in world inches, so Revit only places elements:
+// each wall is given by the measured inside face of the room that owns it, plus the direction it grows.
+// Floors become level codes: basements B, B2.. going down, then L1, L2.. going up.
+function floorCodes(){
+  const k=P.floors.findIndex(f=>!/^Basement/i.test(f.name)),base=k<0?P.floors.length:k,out={};
+  P.floors.forEach((f,i)=>{out[f.id]=i<base?'B'+(base-i>1?base-i:''):'L'+(i-base+1)});return out;
+}
+function revitJob(){
+  const rd=v=>Math.round(v*1e4)/1e4+0,pt=p=>[rd(p[0]),rd(p[1])],codes=floorCodes();  // +0 turns -0 into 0
+  const walls=[],joins=[],openings=[],roomsOut=[],stairs=[],fixtures=[];let nid=1;
+  for(const f of P.floors){
+    const code=codes[f.id],RW=allWalls(f.id),mine=[];
+    // 1. wall pieces: a face minus the stretches another room's wall already covers (that room owns them)
+    for(const X of RW){const r=X.r,par=parentOf(r);
+      for(const w of X.S){if(w.L<.5)continue;
+        const cov=w.cover.filter(c=>c.e>c.s).sort((a,b)=>a.s-b.s),own=[];let t0=0;
+        for(const c of cov){if(c.s>t0+.5)own.push([t0,c.s]);t0=Math.max(t0,c.e)}if(w.L-t0>.5)own.push([t0,w.L]);
+        const i=w.sg.i,wl=i<r.walls.length?r.walls[i]:null,isInt=wl?!!wl.int:!!r.calcInt;
+        const role=w.t<=0?'line':(isInt||par||(w.shared&&Math.abs(w.t-P.intT)<.01))?'interior':'exterior';
+        for(const[p,q]of own){
+          const o={id:'W'+nid++,level:code,face:[pt(add(w.a,w.u,p)),pt(add(w.a,w.u,q))],out:pt(w.n),thk:rd(w.t),role,shared:false,
+            assumed:!!(wl&&wl.assumed),calc:!!w.sg.computed,rooms:[r.name],height:r.ceil?rd(r.ceil):null};
+          walls.push(o);mine.push({o,a:add(w.a,w.u,p),u:w.u,n:w.n,L:q-p,t:w.t});
+        }
+      }}
+    // 2. outside walls of neighbouring rooms that line up become one wall; the partition meets it as a T
+    const alias={};
+    for(let again=true;again;){again=false;
+      for(const A of mine)for(const B of mine){const a=A.o,b=B.o;
+        if(A===B||alias[a.id]||alias[b.id]||a.role!=='exterior'||b.role!=='exterior'||Math.abs(a.thk-b.thk)>.01)continue;
+        if(dot(A.u,B.u)<.9995||dot(A.n,B.n)<.9995||Math.abs(dot(sub(B.a,A.a),A.n))>.25)continue;
+        const gap=dot(sub(B.a,add(A.a,A.u,A.L)),A.u);if(gap<-.05||gap>14)continue;
+        A.L=dot(sub(add(B.a,B.u,B.L),A.a),A.u);a.face=[a.face[0],b.face[1]];
+        a.rooms=[...new Set([...a.rooms,...b.rooms])];a.assumed=a.assumed||b.assumed;a.calc=a.calc||b.calc;
+        a.height=a.height==null?b.height:b.height==null?a.height:Math.max(a.height,b.height);alias[b.id]=a.id;again=true;
+      }}
+    const live=mine.filter(m=>!alias[m.o.id]);
+    for(let i=walls.length-1;i>=0;i--)if(alias[walls[i].id])walls.splice(i,1);
+    // the wall piece a point on a face belongs to: its own room's piece, or the room that owns that stretch
+    const locate=(q,u)=>{let best=null,bd=1e9;for(const m of live){if(Math.abs(dot(m.u,u))<.99)continue;
+      const s=dot(sub(q,m.a),m.u),d=dot(sub(q,m.a),m.n);if(s<-1||s>m.L+1||d<-.75||d>Math.max(m.t,0)+.75)continue;
+      const k=Math.abs(d)+(s<0?-s:s>m.L?s-m.L:0);if(k<bd){bd=k;best=m}}return best};
+    // 3. corners: each room's consecutive walls meet; Revit runs both centre lines to where they cross
+    for(const X of RW){const S=X.S.filter(w=>w.L>=.5),n=S.length;
+      for(let k=0;k<n;k++){const w=S[k],nx=S[k+1]||(X.g.closed?S[0]:null);if(!nx||nx===w)continue;
+        const A=locate(w.b,w.u),B=locate(nx.a,nx.u);
+        if(A&&B&&A!==B&&!joins.some(j=>(j.a===A.o.id&&j.b===B.o.id)||(j.a===B.o.id&&j.b===A.o.id)))joins.push({a:A.o.id,b:B.o.id,at:pt(w.b)});
+      }}
+    // 4. doors, windows, cased openings, on whichever wall piece holds them
+    for(const X of RW){const r=X.r;for(const o of r.ops){
+      const w=X.S.find(x=>x.sg.i===o.wall);if(!w)continue;const{s,e}=opSpan(w,o);if(e-s<.5)continue;
+      const c=add(w.a,w.u,(s+e)/2),m=locate(c,w.u);if(!m)continue;
+      const kind=o.type==='door'?'swing':o.type==='open'?'cased':'window';
+      openings.push({id:o.id,wall:m.o.id,room:r.name,type:o.type==='window'?'window':'door',kind,
+        center:pt(c),width:rd(e-s),height:o.h?rd(o.h):null,sill:o.type==='window'?(o.sill!=null?rd(o.sill):null):0,
+        hinge:kind==='swing'?pt(add(w.a,w.u,o.flip?e:s)):null,swingInto:kind==='swing'?pt(o.out?w.n:w.nIn):null,roomSide:pt(w.nIn)});
+    }}
+    // 5. rooms: a point inside the room and outside any closet in it, so Revit puts the room in the right space
+    for(const X of RW){const r=X.r;if(!r.walls.length)continue;const g=X.g,v=wpoly(r);
+      const kids=RW.filter(Y=>Y.r!==r&&parentOf(Y.r)===r),inKid=q=>kids.some(Y=>inPoly(q,wpoly(Y.r)));
+      const cands=[v.reduce((a,q)=>[a[0]+q[0]/v.length,a[1]+q[1]/v.length],[0,0]),...X.S.filter(w=>w.L>24).map(w=>add(add(w.a,w.u,w.L/2),w.nIn,12))];
+      const p=cands.find(q=>inPoly(q,v)&&!inKid(q))||cands[0];
+      let net=g.area;for(const Y of kids){net-=Y.g.area;for(const w of Y.S){const cv=w.cover.reduce((a,c)=>a+(c.e-c.s),0);net-=Math.max(0,w.L-cv)*w.t}}
+      roomsOut.push({name:r.name,level:code,ceil:r.ceil?rd(r.ceil):null,point:pt(p),polygon:v.map(pt),closed:g.closed,
+        closure:r.closed||null,closureError:g.err!=null?rd(g.err):null,areaSf:g.closed?rd(net/144):null,note:r.note||''});
+    }
+  }
+  P.stairs.forEach((s,i)=>{const ab=floorAbove(s.floor);
+    stairs.push({id:s.id,name:'Stair '+(i+1),level:codes[s.floor],top:ab?codes[ab.id]:null,center:pt([s.x,s.y]),
+      dir:pt([Math.cos(rad(s.rot)),Math.sin(rad(s.rot))]),width:rd(s.w),run:rd(s.run),risers:Math.max(2,s.risers|0)})});
+  for(const it of P.items)fixtures.push({id:it.id,level:codes[it.floor],kind:it.kind,name:KINDS[it.kind][0],label:it.label||'',
+    center:pt([it.x,it.y]),rot:rd(it.rot||0),width:rd(it.run),depth:rd(it.w)});
+  const levels={};for(const c of Object.values(codes))levels[c]=c==='B'?'BASEMENT FLOOR':/^L[12]$/.test(c)?'T.O F.F LEVEL '+c[1]:c;
+  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v16',project:P.name||'',units:'inches',exported:new Date().toISOString(),
+    floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',walls,joins,openings,rooms:roomsOut,stairs,fixtures};
+}
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
 async function deliver(name,data,type){
   const file=new File([data],name,{type});
@@ -1403,13 +1483,14 @@ $('xDxf').onclick=()=>deliver(fname((P.floors.length>1?' - '+floorName().replace
 $('xPng').onclick=()=>planSheet().toBlob(b=>deliver(fname((P.floors.length>1?' - '+floorName().replace(/[^\w\- ]+/g,''):'')+' plan.png'),b,'image/png'),'image/png');
 $('xCsv').onclick=()=>deliver(fname('.csv'),csv(),'text/csv');
 $('xJson').onclick=()=>deliver(fname('.json'),JSON.stringify(P,null,1),'application/json');
+$('xRevit').onclick=()=>deliver(fname(' - Send to Revit.json'),JSON.stringify(revitJob(),null,1),'application/json');
 $('xCopy').onclick=async()=>{try{await navigator.clipboard.writeText(dxf());toast('DXF copied')}catch(e){toast('Copy was blocked here')}};
 $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rooms))throw 0;save();d.pid=uid();d.rooms.forEach(r=>{r.photos=[]});P=d;fixup();fresh();save();renderAll();toast('Opened as a new project');$('sheet').classList.remove('open');setTimeout(fit,50)}catch(err){toast('That file is not a Field Measure project')}e.target.value=''};
 
 save();renderAll();requestAnimationFrame(()=>{resize();fit()});
 // Keep a copy for when there is no signal in the house. The network copy wins whenever it can be reached.
 if(location.protocol==='https:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__fm={get P(){return P},planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
