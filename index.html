@@ -26,8 +26,6 @@ header h1 small{font-weight:400;color:var(--mute)}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:calc(100% - 61px)}
 .plan{position:relative;overflow:hidden;touch-action:none}
 .plan canvas{position:absolute;inset:0;width:100%;height:100%}
-.hud{position:absolute;left:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
-.hud>*{pointer-events:auto}
 aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 section{padding:14px 16px;border-bottom:1px solid var(--line)}
 h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
@@ -68,6 +66,24 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 .card{background:var(--panel);border-radius:16px;padding:18px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .card h3{margin:0 0 4px;font-size:18px}
 .card .row button{flex:1 1 180px}
+.readout{position:absolute;left:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px 10px;box-shadow:0 4px 16px rgba(0,0,0,.10);max-width:min(340px,calc(100% - 24px))}
+.readout .big{font-size:34px}
+.tools{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.tools button{background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.10)}
+.insp{position:absolute;right:12px;top:68px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 170px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.insp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.insp-h b{font-size:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0}
+.bar{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);padding:8px;border-radius:20px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-width:calc(100% - 24px);overflow-x:auto}
+.grp{display:flex;gap:6px;flex:none}.grp+.grp{border-left:1px solid var(--line);padding-left:10px}
+.b{min-width:66px;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:4px 10px;border-radius:14px}
+.b span{font-size:12px;margin-top:5px;font-weight:600}
+.tabs{display:flex;gap:4px;padding:12px 16px 0;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;color:var(--mute)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--laser);background:none}
+header .pill{margin-left:auto}
+@media(max-width:600px){.b{min-width:54px}.b span{font-size:11px}.readout .big{font-size:26px}.tools button{padding:0 10px}}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 #toast.show{opacity:1}
 @media(max-width:820px){body{overflow:auto}.app{display:block;height:auto}.plan{height:58vh}aside{border-left:0}}
@@ -76,115 +92,98 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>· 1632 Drafting · v5</small></h1>
+  <h1>Field Measure <small>v6</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
-  <button id="undo">Undo</button>
-  <button id="fit">Fit</button>
-  <button id="exportBtn" class="primary">Export</button>
+  <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
+  <button id="connect" class="primary">Connect laser</button>
+  <button id="exportBtn">Export</button>
 </header>
 <div class="app">
   <div class="plan" id="plan">
     <canvas id="cv"></canvas>
-    <div class="hud">
-      <button id="palDoor" class="pal" aria-label="Drag a door onto a wall">▭ Door</button>
-      <button id="palWin" class="pal" aria-label="Drag a window onto a wall">▤ Window</button>
-      <button id="moveBtn">Move room</button>
-      <button id="rotBtn">Rotate 90°</button>
+    <div class="readout" id="readout">
+      <div class="big" id="last">—</div>
+      <div class="target" id="target"></div>
+      <p class="note" id="btNote" style="margin:4px 0 0"></p>
+    </div>
+    <div class="tools">
+      <button id="fit">⤢ Fit</button>
+      <button id="moveBtn">✥ Move</button>
+      <button id="rotBtn">⟳ Rotate</button>
+    </div>
+    <div class="insp" id="insp" hidden>
+      <div class="insp-h"><b id="opTitle"></b><button class="x" id="inspClose" aria-label="Close">×</button></div>
+      <div id="wallEdit">
+        <div class="row"><label for="wLen" class="target" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 120px"></div>
+        <div class="row"><label for="thk" class="target" style="width:76px">Thickness</label><select id="thk" style="flex:1 1 120px"></select></div>
+        <div class="row"><button id="thkAll">Same on all walls</button><button class="danger" id="wDel">Delete wall</button></div>
+        <div class="row" id="opAdd"><button id="addDoor">+ Door here</button><button id="addWin">+ Window here</button></div>
+        <p class="note" id="thkNote"></p>
+      </div>
+      <div id="opEdit">
+        <div class="seg"><button id="tyDoor">Door</button><button id="tyWin">Window</button></div>
+        <div class="row">
+          <button class="field" data-f="off" id="f-off"><span>From corner</span><b id="offV">—</b></button>
+          <button class="field" data-f="w" id="f-w"><span>Width</span><b id="wV">—</b></button>
+        </div>
+        <div class="row" id="doorRow"><button id="flipH">⇄ Hinge side</button><button id="flipS">Swings in</button></div>
+        <div class="row"><button class="danger" id="opDel">Delete</button></div>
+      </div>
+      <p class="note" id="opNote"></p>
+    </div>
+    <div class="bar" id="bar">
+      <div class="grp"><button id="tl" class="b">↰<span>Left</span></button><button id="ts" class="b">↑<span>Straight</span></button><button id="tr" class="b">↱<span>Right</span></button></div>
+      <div class="grp"><button id="palDoor" class="b pal" aria-label="Drag a door onto a wall">▭<span>Door</span></button><button id="palWin" class="b pal" aria-label="Drag a window onto a wall">▤<span>Window</span></button></div>
+      <div class="grp"><button id="barClose" class="b">⬚<span>Close room</span></button><button id="undo" class="b">↶<span>Undo</span></button></div>
     </div>
   </div>
   <aside>
-    <section>
-      <div class="row" style="justify-content:space-between">
-        <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser not connected</span></span>
-        <button id="connect" class="primary">Connect laser</button>
-      </div>
-      <div class="row" style="margin-top:10px"><div class="big" id="last">—</div></div>
-      <div class="target" id="target"></div>
-      <form class="row" id="manual" autocomplete="off">
-        <input id="mval" placeholder="12' 6 1/2&quot;  or  3.81m" aria-label="Type a measurement" style="flex:1 1 150px">
-        <button type="submit">Enter</button>
-      </form>
-      <p class="note" id="btNote"></p>
-      <div id="diag" style="margin-top:10px;padding:10px;border:2px solid var(--laser);border-radius:10px">
-        <b id="diagSum" style="display:block;font-size:15px">Laser data: 0 packets received</b>
-        <pre id="diagLog" style="font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0;-webkit-user-select:text;user-select:text">Connect the laser, then shoot once.</pre>
-        <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
-      </div>
-    </section>
-    <section>
-      <h2>Next corner</h2>
-      <div class="row">
-        <button id="tl">↰ Left</button>
-        <button id="ts">↑ Straight</button>
-        <button id="tr">↱ Right</button>
-        <input id="ang" type="number" inputmode="decimal" value="90" aria-label="Turn angle in degrees" style="width:78px">°
-      </div>
-      <div class="row">
-        <label for="auto" class="target">After each wall</label>
-        <select id="auto"><option value="90">turn right 90°</option><option value="-90">turn left 90°</option><option value="0">go straight</option></select>
-      </div>
-    </section>
-    <section>
-      <h2>Rooms</h2>
-      <div class="chips" id="rooms"></div>
-      <div class="row">
-        <input id="rname" aria-label="Room name" style="flex:1 1 140px">
-        <button id="addRoom">+ Room</button>
-      </div>
-      <div class="row">
-        <button id="closeAdj">Close room</button>
-        <button id="closeWall">Close with new wall</button>
-        <button id="reopen">Reopen</button>
-      </div>
-      <div class="row">
-        <button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button>
-        <button class="danger" id="delRoom">Delete room</button>
-      </div>
-      <p class="note" id="closure"></p>
-    </section>
-    <section>
-      <h2>Walls</h2>
-      <div class="row">
-        <label for="thk" class="target">Thickness</label>
-        <select id="thk" style="flex:1 1 170px"></select>
-        <button id="thkAll">Whole room</button>
-      </div>
-      <p class="note" id="thkNote"></p>
-      <ul class="walls" id="walls"></ul>
-      <p class="note" id="wallsNote">Shoot the first wall. Stand in a corner and aim along the wall to the next corner.</p>
-    </section>
-    <section id="opSec">
-      <h2 id="opTitle">Doors and windows</h2>
-      <p class="note" style="margin-top:0">Drag ▭ Door or ▤ Window from the plan onto a wall. Drag an opening to slide it. Tap it to edit.</p>
-      <div id="opEdit">
-        <div class="row">
-          <button id="tyDoor">Door</button><button id="tyWin">Window</button>
-          <button class="danger" id="opDel">Delete</button>
+    <form class="row" id="manual" autocomplete="off" style="padding:12px 16px 0">
+      <input id="mval" placeholder="Type: 12' 6 1/2&quot; or 3.81m" aria-label="Type a measurement" style="flex:1 1 150px">
+      <button type="submit">Enter</button>
+    </form>
+    <nav class="tabs" role="tablist">
+      <button data-tab="room" class="on" role="tab">Room</button><button data-tab="walls" role="tab">Walls</button><button data-tab="proj" role="tab">Project</button>
+    </nav>
+    <div id="tab-room">
+      <section>
+        <div class="chips" id="rooms"></div>
+        <div class="row"><input id="rname" aria-label="Room name" style="flex:1 1 140px"><button id="addRoom">+ Room</button></div>
+        <p class="note" id="closure"></p>
+        <div class="row"><button id="closeAdj">Close room</button><button id="closeWall">Close with new wall</button><button id="reopen">Reopen</button></div>
+        <div class="row"><button class="field" id="f-ceil" data-f="ceil"><span>Ceiling height</span><b id="ceilV">—</b></button><button class="danger" id="delRoom">Delete room</button></div>
+      </section>
+      <section>
+        <h2>Corners</h2>
+        <div class="row"><label for="auto" class="target">After each wall</label><select id="auto"><option value="90">turn right</option><option value="-90">turn left</option><option value="0">go straight</option></select></div>
+        <div class="row"><label for="ang" class="target">Corner angle</label><input id="ang" type="number" inputmode="decimal" value="90" style="width:84px">°<span class="note" style="margin:0">for bays use 45</span></div>
+      </section>
+    </div>
+    <div id="tab-walls" hidden>
+      <section>
+        <ul class="walls" id="walls"></ul>
+        <p class="note" id="wallsNote"></p>
+      </section>
+      <section>
+        <h2>Openings on the selected wall</h2>
+        <ul class="walls" id="ops"></ul>
+        <p class="note">Drag Door or Window from the bottom bar onto a wall. Drag an opening to slide it, tap it to edit.</p>
+      </section>
+    </div>
+    <div id="tab-proj" hidden>
+      <section>
+        <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><button id="newProj" class="danger">New project</button></div>
+        <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
+      </section>
+      <section>
+        <h2>Laser troubleshooting</h2>
+        <div id="diag">
+          <b id="diagSum" style="display:block;font-size:15px">Laser data: 0 packets received</b>
+          <pre id="diagLog" style="font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0;background:var(--bg);padding:8px;border-radius:8px;-webkit-user-select:text;user-select:text">Connect the laser, then shoot once.</pre>
+          <div class="row"><button id="diagCopy">Copy log</button><button id="diagAlt">Try GLM 120 C command</button></div>
         </div>
-        <div class="row">
-          <button class="field" data-f="off" id="f-off"><span>From wall start</span><b id="offV">—</b></button>
-          <button class="field" data-f="w" id="f-w"><span>Width</span><b id="wV">—</b></button>
-        </div>
-        <div class="row" id="doorRow">
-          <button id="flipH">Flip hinge</button><button id="flipS">Swing in / out</button>
-        </div>
-      </div>
-      <div class="row" id="opAdd">
-        <button id="addDoor">Add door</button>
-        <button id="addWin">Add window</button>
-      </div>
-      <ul class="walls" id="ops"></ul>
-      <p class="note" id="opNote"></p>
-    </section>
-    <section>
-      <h2>Project</h2>
-      <div class="row">
-        <label for="denom" class="target">Round to</label>
-        <select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select>
-        <button id="newProj" class="danger">New project</button>
-      </div>
-      <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
-    </section>
+      </section>
+    </div>
   </aside>
 </div>
 
@@ -425,8 +424,8 @@ function bbox(){
   return{x0,y0,x1,y1};
 }
 function fit(){
-  const b=bbox(),w=Math.max(b.x1-b.x0,120),h=Math.max(b.y1-b.y0,120),pad=80;
-  V.s=Math.min((W-2*pad)/w,(H-2*pad)/h,6);V.ox=W/2-(b.x0+b.x1)/2*V.s;V.oy=H/2+(b.y0+b.y1)/2*V.s;draw();
+  const b=bbox(),w=Math.max(b.x1-b.x0,120),h=Math.max(b.y1-b.y0,120),px=70,pt=120,pb=120;  // room for the overlays
+  V.s=Math.min((W-2*px)/w,(H-pt-pb)/h,6);V.ox=W/2-(b.x0+b.x1)/2*V.s;V.oy=pt+(H-pt-pb)/2+(b.y0+b.y1)/2*V.s;draw();
 }
 
 /* ---------- hit tests ---------- */
@@ -562,7 +561,7 @@ function reading(inches,src){
   if(aim==='ceil'){aim='wall';act(()=>{r.ceil=inches});return}
   if(aim==='thk'){aim='wall';setThk(inches,false);return}
   if(geom(r).closed){toast('Room is closed. Tap + Room or Reopen.');return}
-  act(()=>{r.walls.push({len:inches,turn:pending});sel={room:r.id,seg:r.walls.length-1};selOp=null});
+  act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null});
   pending=P.auto;renderAll();
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
@@ -617,13 +616,13 @@ $('diagCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join
 $('diagAlt').onclick=()=>{if(!window.__ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}send(window.__ch,new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]),'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
 $('connect').onclick=async()=>{
   beep();
-  if(dev&&dev.gatt.connected){const d=dev;dev=null;d.gatt.disconnect();bt('','Laser not connected');return}
+  if(dev&&dev.gatt.connected){const d=dev;dev=null;d.gatt.disconnect();bt('','Laser off');return}
   if(!navigator.bluetooth){$('btNote').textContent='This browser has no Bluetooth. On iPad, open this page in the free Bluefy browser. Typing measurements works anywhere.';return}
   try{
     dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'GLM'},{namePrefix:'Bosch'},{services:[SVC]}],optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',onDisc);
     await attach();$('btNote').textContent='';
-  }catch(e){bt('','Laser not connected');if(e.name!=='NotFoundError')$('btNote').textContent='Could not connect: '+e.message+'. Turn the laser’s Bluetooth on and close the Bosch app on your phone.'}
+  }catch(e){bt('','Laser off');if(e.name!=='NotFoundError')$('btNote').textContent='Could not connect: '+e.message+'. Turn the laser’s Bluetooth on and close the Bosch app on your phone.'}
 };
 
 /* ---------- panel ---------- */
@@ -643,7 +642,7 @@ function renderAll(){
   const opts=THK.slice();if(!opts.some(o=>Math.abs(o[0]-tv)<1e-6))opts.push([tv,fmt(tv)+' custom']);
   $('thk').innerHTML=opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')+'<option value="custom">Custom…</option>';
   $('thk').value=String(opts.find(o=>Math.abs(o[0]-tv)<1e-6)[0]);
-  $('thkNote').textContent=selHere?`Setting W${selHere.i+1} only. Whole room sets every wall.`:'Tap a wall to set it alone. Measurements stay on the inside face; thickness grows outward.';
+  $('thkNote').textContent=selHere?`Only W${selHere.i+1} changes. Tap Same on all walls for the whole room.`:'Tap a wall to set it alone. Measurements stay on the inside face; thickness grows outward.';
   ['tl','ts','tr'].forEach(id=>$(id).classList.remove('on'));
   const a=Math.abs(+$('ang').value||90);$(pending===0?'ts':pending>0?'tr':'tl').classList.toggle('on',pending===0||Math.abs(pending)===a);
   const c=$('closure');
@@ -651,25 +650,31 @@ function renderAll(){
   else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${(g.area/144).toFixed(1)} sf.`;
   else c.textContent=r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
   $('closeAdj').disabled=g.closed||r.walls.length<3;$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
-  // openings
-  $('opEdit').hidden=!so;$('opAdd').hidden=!!so||!selHere;
+  // inspector card on the plan: the tapped wall or opening
+  const selSeg=selHere&&segs.find(x=>x.i===selHere.i);
+  $('insp').hidden=!(so||selSeg);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;
   if(so){
-    $('opTitle').textContent=(so.op.type==='door'?'Door':'Window')+' on '+so.r.name+' W'+(so.op.wall+1);
+    $('opTitle').textContent=(so.op.type==='door'?'Door':'Window')+' · '+so.r.name+' W'+(so.op.wall+1);
     $('offV').textContent=fmt(so.op.off);$('wV').textContent=fmt(so.op.w);
     $('tyDoor').classList.toggle('on',so.op.type==='door');$('tyWin').classList.toggle('on',so.op.type!=='door');
     $('doorRow').hidden=so.op.type!=='door';
-    $('flipS').textContent=so.op.out?'Swings out (tap for in)':'Swings in (tap for out)';
-    $('opNote').textContent='Shoot or type the distance from the wall’s start corner, then the width. Or drag it in the plan.';
-  }else{
-    $('opTitle').textContent=selHere?'Doors and windows on W'+(selHere.i+1):'Doors and windows';
-    $('opNote').textContent=selHere?'':'Tap a wall to list its openings.';
+    $('flipS').textContent=so.op.out?'↗ Swings out':'↙ Swings in';
+    $('opNote').textContent='Tap a field, then shoot or type it. Or drag the opening in the plan.';
+  }else if(selSeg){
+    $('opTitle').textContent='W'+(selSeg.i+1)+' · '+r.name;
+    if(document.activeElement!==$('wLen'))$('wLen').value=fmt(selSeg.len);$('wLen').disabled=!!selSeg.computed;$('wDel').disabled=!!selSeg.computed;
+    $('opNote').textContent=selSeg.computed?'Calculated closing wall. Reopen the room to measure it.':'';
   }
   const listW=so?so.op.wall:selHere?selHere.i:null,listR=so?so.r:r;
   $('ops').innerHTML=listW==null?'':listR.ops.filter(o=>o.wall===listW).sort((x,y)=>x.off-y.off).map(o=>`<li class="${so&&so.op.id===o.id?'sel':''}"><span class="wn" data-op="${esc(o.id)}">${o.type==='door'?'Door':'Win'}</span><span data-op="${esc(o.id)}">${esc(fmt(o.off))} + ${esc(fmt(o.w))}</span><span></span><button class="x" data-delop="${esc(o.id)}" aria-label="Delete opening">×</button></li>`).join('');
   document.querySelectorAll('.field').forEach(f=>f.classList.toggle('aim',f.dataset.f===aim));
-  const names={wall:g.closed?'nothing (room closed)':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',thk:'Wall thickness (type it below)'};
+  const names={wall:g.closed?'nothing. Room closed, tap New room':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',thk:'Wall thickness (type it below)'};
   $('target').innerHTML='Next shot goes to <b>'+esc(names[aim])+'</b>';
   $('moveBtn').classList.toggle('on',moveMode);
+  const ang=Math.abs(+$('ang').value||90),as=ang===90?'':' '+ang+'°';
+  ['tl','ts','tr'].forEach(id=>{$(id).disabled=g.closed;if(g.closed)$(id).classList.remove('on')});
+  $('tl').lastChild.textContent='Left'+as;$('tr').lastChild.textContent='Right'+as;
+  const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<3;bc.lastChild.textContent=g.closed?'New room':'Close room';bc.firstChild.textContent=g.closed?'+':'⬚';
   draw();
 }
 $('rooms').onclick=e=>{const b=e.target.closest('[data-room]');if(b){P.active=b.dataset.room;sel=null;selOp=null;aim='wall';resetTurn();save();renderAll()}};
@@ -690,7 +695,7 @@ $('ang').onchange=()=>{if(pending)pending=Math.sign(pending)*Math.abs(+$('ang').
 $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
 $('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
 $('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';renderAll();$('mval').focus();return}setThk(+e.target.value,false)};
-$('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('Every wall in '+r.name+': '+(v?fmt(v):'lines only'))};
+$('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
 $('addRoom').onclick=()=>act(()=>{const b=bbox(),has=P.rooms.some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;aim='wall';pending=0});
@@ -713,6 +718,12 @@ $('newProj').onclick=()=>ask('Start a new project?','Export this one first if yo
 let askFn=null;function ask(t,b,fn){$('askT').textContent=t;$('askB').textContent=b;askFn=fn;$('ask').classList.add('open')}
 $('askYes').onclick=()=>{$('ask').classList.remove('open');askFn&&askFn()};$('askNo').onclick=()=>$('ask').classList.remove('open');
 
+/* ---------- layout controls ---------- */
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
+$('inspClose').onclick=()=>{sel=null;selOp=null;aim='wall';renderAll()};
+$('barClose').onclick=()=>{const r=R();if(geom(r).closed)$('addRoom').click();else if(r.walls.length>=3)act(()=>{r.closed='adjust'})};
+$('wLen').onchange=e=>{if(!sel)return;const v=parseLen(e.target.value);if(v&&sel.seg<R().walls.length)act(()=>{R().walls[sel.seg].len=v});else{toast('Could not read that length');renderAll()}};
+$('wDel').onclick=()=>{if(sel&&sel.seg<R().walls.length){const b=document.querySelector(`[data-del="${sel.seg}"]`);if(b)b.click()}};
 /* ---------- export ---------- */
 function dxf(){
   const o=['0','SECTION','2','HEADER','9','$INSUNITS','70','1','0','ENDSEC','0','SECTION','2','ENTITIES'];
