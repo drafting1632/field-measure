@@ -1,7 +1,8 @@
 # Field Measure
 
-iPad floor-plan app for Bosch GLM laser measures (1632 Drafting). Shoot a wall and it draws; drag doors and windows onto walls; set wall thickness; export DXF for Revit.
+iPad app by 1632 Drafting. Shoot walls with a Bosch GLM laser over Bluetooth, the floor plan draws as you go, export DXF for Revit.
 
-**Open on iPad:** https://drafting1632.github.io/field-measure/ in the free **Bluefy** browser (Safari has no Web Bluetooth).
+Open https://drafting1632.github.io/field-measure/ in the Bluefy browser (Safari has no Bluetooth).
 
-Laser protocol: community-mapped Bosch BLE (GLM 50C / 50-27 CG). Measurements are interior faces in inches; thickness grows outward.
+- `index.html` is the whole app. `sw.js` keeps a copy for working without signal.
+- Projects save on the iPad. Export a project file to back one up.
