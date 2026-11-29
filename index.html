@@ -92,7 +92,7 @@ header .pill{margin-left:auto}
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v6</small></h1>
+  <h1>Field Measure <small>v7</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
@@ -114,7 +114,7 @@ header .pill{margin-left:auto}
     <div class="insp" id="insp" hidden>
       <div class="insp-h"><b id="opTitle"></b><button class="x" id="inspClose" aria-label="Close">×</button></div>
       <div id="wallEdit">
-        <div class="row"><label for="wLen" class="target" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 120px"></div>
+        <div class="row"><label for="wLen" class="target" style="width:76px">Length</label><input id="wLen" aria-label="Wall length" style="flex:1 1 100px"><button class="field" data-f="wlen" id="f-wlen" style="min-width:0"><span>Laser</span><b>◎ Shoot</b></button></div>
         <div class="row"><label for="thk" class="target" style="width:76px">Thickness</label><select id="thk" style="flex:1 1 120px"></select></div>
         <div class="row"><button id="thkAll">Same on all walls</button><button class="danger" id="wDel">Delete wall</button></div>
         <div class="row" id="opAdd"><button id="addDoor">+ Door here</button><button id="addWin">+ Window here</button></div>
@@ -310,7 +310,7 @@ function prims(){
     const{g,S}=wallsW(r);
     for(const w of S){
       if(w.L<1e-6)continue;
-      const comp=!!w.sg.computed,at=d=>add(w.a,w.u,d),ot=d=>add(at(d),w.n,w.t);
+      const asm=w.sg.i<r.walls.length&&!!r.walls[w.sg.i].assumed,comp=!!w.sg.computed||asm,at=d=>add(w.a,w.u,d),ot=d=>add(at(d),w.n,w.t);
       const ops=r.ops.filter(o=>o.wall===w.sg.i).map(o=>({o,...opSpan(w,o)})).filter(x=>x.e>x.s).sort((x,y)=>x.s-y.s);
       const cuts=[];let t0=0;for(const x of ops){if(x.s>t0+1e-9)cuts.push([t0,x.s]);t0=Math.max(t0,x.e)}if(t0<w.L-1e-9)cuts.push([t0,w.L]);
       for(const[p,q]of cuts){
@@ -337,7 +337,7 @@ function prims(){
           for(const x of[s,e])out.push({t:'line',L,a:add(at(x),w.n,-1.5),b:add(at(x),w.n,1.5),r,o});
         }
       }
-      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.n,th:w.t,txt:fmt(w.sg.len)+(comp?' (calc)':''),r,sg:w.sg});
+      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.n,th:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),r,sg:w.sg});
     }
     if(r.walls.length){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
@@ -559,6 +559,7 @@ function reading(inches,src){
     aim=aim==='off'?'w':'wall';renderAll();return;
   }
   if(aim==='ceil'){aim='wall';act(()=>{r.ceil=inches});return}
+  if(aim==='wlen'&&sel&&sel.room===r.id&&sel.seg<r.walls.length){aim='wall';act(()=>{const w=r.walls[sel.seg];w.len=inches;delete w.assumed});return}
   if(aim==='thk'){aim='wall';setThk(inches,false);return}
   if(geom(r).closed){toast('Room is closed. Tap + Room or Reopen.');return}
   act(()=>{r.walls.push({len:inches,turn:pending});sel=null;selOp=null});
@@ -635,7 +636,7 @@ function renderAll(){
   if(document.activeElement!==$('rname'))$('rname').value=r.name;
   $('ceilV').textContent=fmt(r.ceil);
   const segs=g.segs,selHere=sel&&sel.room===r.id&&segs.find(s=>s.i===sel.seg);
-  $('walls').innerHTML=segs.map(s=>{const t=thkOf(r,s.i),tt=(s.i===0||s.computed?'':turnText(r.walls[s.i].turn)+' · ')+(t?fmt(t):'line');return`<li class="${selHere&&selHere.i===s.i?'sel':''}"><span class="wn" data-sel="${s.i}">W${s.i+1}</span>${s.computed?`<span>${fmt(s.len)} calc</span>`:`<input data-len="${s.i}" value="${esc(fmt(s.len))}" aria-label="Wall ${s.i+1} length">`}<span class="turn" data-sel="${s.i}">${esc(tt)}</span>${s.computed?'<span></span>':`<button class="x" data-del="${s.i}" aria-label="Delete wall ${s.i+1}">×</button>`}</li>`}).join('');
+  $('walls').innerHTML=segs.map(s=>{const t=thkOf(r,s.i),tt=(s.i===0||s.computed?'':turnText(r.walls[s.i].turn)+' · ')+(t?fmt(t):'line')+(!s.computed&&r.walls[s.i].assumed?' · copied':'');return`<li class="${selHere&&selHere.i===s.i?'sel':''}"><span class="wn" data-sel="${s.i}">W${s.i+1}</span>${s.computed?`<span>${fmt(s.len)} calc</span>`:`<input data-len="${s.i}" value="${esc(fmt(s.len))}" aria-label="Wall ${s.i+1} length">`}<span class="turn" data-sel="${s.i}">${esc(tt)}</span>${s.computed?'<span></span>':`<button class="x" data-del="${s.i}" aria-label="Delete wall ${s.i+1}">×</button>`}</li>`}).join('');
   $('wallsNote').textContent=r.walls.length?(g.closed?'':'Next wall turns '+turnText(pending)+'. Change it with the corner buttons before you shoot.'):'Shoot the first wall. Stand in a corner and aim along the wall to the next corner.';
   // thickness: shows the selected wall, or the room's default
   const tv=selHere?thkOf(r,selHere.i):r.thk;
@@ -646,10 +647,12 @@ function renderAll(){
   ['tl','ts','tr'].forEach(id=>$(id).classList.remove('on'));
   const a=Math.abs(+$('ang').value||90);$(pending===0?'ts':pending>0?'tr':'tl').classList.toggle('on',pending===0||Math.abs(pending)===a);
   const c=$('closure');
-  if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${(g.area/144).toFixed(1)} sf.`}
+  const asmN=r.walls.filter(w=>w.assumed).length;
+  if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed). Tap one and shoot it to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${(g.area/144).toFixed(1)} sf.`;
+  else if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${(g.area/144).toFixed(1)} sf.`}
   else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${(g.area/144).toFixed(1)} sf.`;
-  else c.textContent=r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
-  $('closeAdj').disabled=g.closed||r.walls.length<3;$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
+  else c.textContent=r.walls.length===2?'Square room? Tap Close room now: the other two walls are copied from these.':r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
+  $('closeAdj').disabled=g.closed||r.walls.length<2;$('closeAdj').textContent=r.walls.length===2?'Close as rectangle':'Close room';$('closeWall').disabled=g.closed||r.walls.length<2;$('reopen').disabled=!g.closed;
   // inspector card on the plan: the tapped wall or opening
   const selSeg=selHere&&segs.find(x=>x.i===selHere.i);
   $('insp').hidden=!(so||selSeg);$('wallEdit').hidden=!!so||!selSeg;$('opEdit').hidden=!so;
@@ -668,13 +671,13 @@ function renderAll(){
   const listW=so?so.op.wall:selHere?selHere.i:null,listR=so?so.r:r;
   $('ops').innerHTML=listW==null?'':listR.ops.filter(o=>o.wall===listW).sort((x,y)=>x.off-y.off).map(o=>`<li class="${so&&so.op.id===o.id?'sel':''}"><span class="wn" data-op="${esc(o.id)}">${o.type==='door'?'Door':'Win'}</span><span data-op="${esc(o.id)}">${esc(fmt(o.off))} + ${esc(fmt(o.w))}</span><span></span><button class="x" data-delop="${esc(o.id)}" aria-label="Delete opening">×</button></li>`).join('');
   document.querySelectorAll('.field').forEach(f=>f.classList.toggle('aim',f.dataset.f===aim));
-  const names={wall:g.closed?'nothing. Room closed, tap New room':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',thk:'Wall thickness (type it below)'};
+  const names={wall:g.closed?'nothing. Room closed, tap New room':'Wall '+(r.walls.length+1),off:'Opening distance from corner',w:'Opening width',ceil:'Ceiling height',wlen:sel?'W'+(sel.seg+1)+' length':'wall length',thk:'Wall thickness (type it below)'};
   $('target').innerHTML='Next shot goes to <b>'+esc(names[aim])+'</b>';
   $('moveBtn').classList.toggle('on',moveMode);
   const ang=Math.abs(+$('ang').value||90),as=ang===90?'':' '+ang+'°';
   ['tl','ts','tr'].forEach(id=>{$(id).disabled=g.closed;if(g.closed)$(id).classList.remove('on')});
   $('tl').lastChild.textContent='Left'+as;$('tr').lastChild.textContent='Right'+as;
-  const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<3;bc.lastChild.textContent=g.closed?'New room':'Close room';bc.firstChild.textContent=g.closed?'+':'⬚';
+  const bc=$('barClose');bc.disabled=!g.closed&&r.walls.length<2;bc.lastChild.textContent=g.closed?'New room':'Close room';bc.firstChild.textContent=g.closed?'+':'⬚';
   draw();
 }
 $('rooms').onclick=e=>{const b=e.target.closest('[data-room]');if(b){P.active=b.dataset.room;sel=null;selOp=null;aim='wall';resetTurn();save();renderAll()}};
@@ -683,7 +686,7 @@ $('walls').onclick=e=>{
   if(s){sel={room:R().id,seg:+s.dataset.sel};selOp=null;renderAll()}
   if(d){const i=+d.dataset.del;act(()=>{const r=R();r.walls.splice(i,1);r.ops=r.ops.filter(o=>o.wall!==i).map(o=>o.wall>i?{...o,wall:o.wall-1}:o);if(r.walls.length<3)r.closed=null;sel=null;selOp=null})}
 };
-$('walls').addEventListener('change',e=>{const i=e.target.dataset.len;if(i==null)return;const v=parseLen(e.target.value);if(v)act(()=>{R().walls[+i].len=v});else{toast('Could not read that length');renderAll()}});
+$('walls').addEventListener('change',e=>{const i=e.target.dataset.len;if(i==null)return;const v=parseLen(e.target.value);if(v)act(()=>{const w=R().walls[+i];w.len=v;delete w.assumed});else{toast('Could not read that length');renderAll()}});
 $('ops').onclick=e=>{
   const d=e.target.closest('[data-delop]'),s=e.target.closest('[data-op]'),r=getOp()?getOp().r:R();
   if(d)act(()=>{r.ops=r.ops.filter(o=>o.id!==d.dataset.delop);if(selOp&&selOp.id===d.dataset.delop)selOp=null});
@@ -699,9 +702,9 @@ $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.t
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
 $('addRoom').onclick=()=>act(()=>{const b=bbox(),has=P.rooms.some(r=>r.walls.length);const r=newRoom('Room '+(P.rooms.length+1),has?b.x1+48:0,has?b.y1:0);P.rooms.push(r);P.active=r.id;sel=null;selOp=null;aim='wall';pending=0});
-$('closeAdj').onclick=()=>act(()=>{R().closed='adjust'});
+$('closeAdj').onclick=()=>closeRoom(R());
 $('closeWall').onclick=()=>act(()=>{R().closed='wall'});
-$('reopen').onclick=()=>act(()=>{const r=R();r.closed=null;r.ops=r.ops.filter(o=>o.wall<r.walls.length);selOp=null;pending=P.auto});
+$('reopen').onclick=()=>act(()=>{const r=R();r.closed=null;while(r.walls.length&&r.walls[r.walls.length-1].assumed)r.walls.pop();r.ops=r.ops.filter(o=>o.wall<r.walls.length);sel=null;selOp=null;pending=P.auto});
 $('delRoom').onclick=()=>ask('Delete '+R().name+'?','Its walls and openings go too. Undo brings it back.',()=>act(()=>{P.rooms=P.rooms.filter(r=>r.id!==P.active);if(!P.rooms.length)P.rooms.push(newRoom('Room 1'));P.active=P.rooms[0].id;sel=null;selOp=null}));
 document.querySelectorAll('.field').forEach(f=>f.onclick=()=>{aim=aim===f.dataset.f?'wall':f.dataset.f;renderAll()});
 $('addDoor').onclick=()=>addOnSelected('door');$('addWin').onclick=()=>addOnSelected('window');
@@ -721,8 +724,13 @@ $('askYes').onclick=()=>{$('ask').classList.remove('open');askFn&&askFn()};$('as
 /* ---------- layout controls ---------- */
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));for(const t of['room','walls','proj'])$('tab-'+t).hidden=t!==b.dataset.tab};
 $('inspClose').onclick=()=>{sel=null;selOp=null;aim='wall';renderAll()};
-$('barClose').onclick=()=>{const r=R();if(geom(r).closed)$('addRoom').click();else if(r.walls.length>=3)act(()=>{r.closed='adjust'})};
-$('wLen').onchange=e=>{if(!sel)return;const v=parseLen(e.target.value);if(v&&sel.seg<R().walls.length)act(()=>{R().walls[sel.seg].len=v});else{toast('Could not read that length');renderAll()}};
+// Two shots = length and width: the opposite walls are copied (parallelogram rule, a rectangle at 90°).
+function closeRoom(r){
+  if(r.walls.length===2)act(()=>{const a=r.walls[1].turn||P.auto||90;r.walls.push({len:r.walls[0].len,turn:180-a,assumed:true},{len:r.walls[1].len,turn:a,assumed:true});r.closed='adjust';sel=null});
+  else if(r.walls.length>=3)act(()=>{r.closed='adjust'});
+}
+$('barClose').onclick=()=>{const r=R();if(geom(r).closed)$('addRoom').click();else closeRoom(r)};
+$('wLen').onchange=e=>{if(!sel)return;const v=parseLen(e.target.value);if(v&&sel.seg<R().walls.length)act(()=>{const w=R().walls[sel.seg];w.len=v;delete w.assumed});else{toast('Could not read that length');renderAll()}};
 $('wDel').onclick=()=>{if(sel&&sel.seg<R().walls.length){const b=document.querySelector(`[data-del="${sel.seg}"]`);if(b)b.click()}};
 /* ---------- export ---------- */
 function dxf(){
