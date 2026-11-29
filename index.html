@@ -93,7 +93,7 @@ header .pill{margin-left:auto}
 </head>
 <body>
 <header>
-  <h1>Field Measure <small>v8</small></h1>
+  <h1>Field Measure <small>v9</small></h1>
   <input id="pname" aria-label="Project name" placeholder="Project name">
   <span class="pill" id="bt"><span class="dot"></span><span id="btText">Laser off</span></span>
   <button id="connect" class="primary">Connect laser</button>
@@ -174,7 +174,7 @@ header .pill{margin-left:auto}
     </div>
     <div id="tab-proj" hidden>
       <section>
-        <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><button id="newProj" class="danger">New project</button></div>
+        <div class="row"><label for="denom" class="target">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select><label for="lbl" class="target">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select><button id="newProj" class="danger">New project</button></div>
         <p class="note">Saved on this iPad as you work. Export a project file to back it up.</p>
       </section>
       <section>
@@ -365,13 +365,13 @@ function prims(){
         }
       }
       // shared walls keep their dimension inside their own room, so the two rooms' numbers don't swap sides
-      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.shared?w.nIn:w.n,th:w.shared?0:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),r,sg:w.sg});
+      out.push({t:'dim',L:'DIMS',mid:at(w.L/2),n:w.shared?w.nIn:w.n,th:w.shared?0:w.t,txt:fmt(w.sg.len)+(w.sg.computed?' (calc)':asm?' (copied)':''),len:w.L,r,sg:w.sg});
     }
     if(r.walls.length){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
-      const c=toW(r,[cx/v.length,cy/v.length]);
-      out.push({t:'text',L:'ROOMS',p:c,txt:r.name+(g.closed?'  '+(g.area/144).toFixed(0)+' sf':''),r});
-      if(r.ceil)out.push({t:'text',L:'ROOMS',p:[c[0],c[1]-14],txt:'Clg '+fmt(r.ceil),r,small:true});
+      const c=toW(r,[cx/v.length,cy/v.length]),wv=v.map(q=>toW(r,q)),xs=wv.map(q=>q[0]),ys=wv.map(q=>q[1]),bw=Math.max(...xs)-Math.min(...xs),bh=Math.max(...ys)-Math.min(...ys);
+      out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:r.name+(g.closed?'  '+(g.area/144).toFixed(0)+' sf':''),r});
+      if(r.ceil)out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:'Clg '+fmt(r.ceil),r,small:true});
     }
   }
   return out;
@@ -401,9 +401,12 @@ const sc=([x,y])=>[V.ox+x*V.s,V.oy-y*V.s];
 const ws=([x,y])=>[(x-V.ox)/V.s,(V.oy-y)/V.s];
 function resize(){dpr=window.devicePixelRatio||1;W=plan.clientWidth;H=plan.clientHeight;cv.width=W*dpr;cv.height=H*dpr;draw()}
 const ro=new ResizeObserver(resize);ro.observe(plan);
-function pillText(txt,x,y,col,bold){
-  ctx.font=(bold?'700 ':'600 ')+'13px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width;
-  ctx.fillStyle=css('--panel');ctx.globalAlpha=.92;ctx.fillRect(x-tw/2-4,y-10,tw+8,20);ctx.globalAlpha=1;
+const FONT=' -apple-system,Segoe UI,sans-serif';
+// Label sizes follow the zoom like plotted text (dims about 4 1/2", names about 7" tall), clamped so they stay readable.
+function lblPx(){const k=P.lbl||1;return{dim:clamp(4.5*V.s*k,10,26),name:clamp(7*V.s*k,10,34),small:clamp(4*V.s*k,8,20)}}
+function pillText(txt,x,y,col,bold,size=13){
+  ctx.font=(bold?'700 ':'600 ')+size.toFixed(1)+'px'+FONT;const tw=ctx.measureText(txt).width,pd=size*.32,hh=size*.78;
+  ctx.fillStyle=css('--panel');ctx.globalAlpha=.92;ctx.fillRect(x-tw/2-pd,y-hh,tw+pd*2,hh*2);ctx.globalAlpha=1;
   ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y);
 }
 function draw(){
@@ -416,7 +419,7 @@ function draw(){
     for(let y=V.oy%px;y<H;y+=px){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5)}
     ctx.stroke();
   }
-  const cur=R(),so=getOp(),all=prims();
+  const cur=R(),so=getOp(),all=prims(),LP=lblPx();
   const isSelW=q=>sel&&q.sg&&sel.room===q.r.id&&sel.seg===q.sg.i;
   for(const q of all)if(q.t==='poly'){
     ctx.beginPath();q.pts.forEach((p,i)=>{const s=sc(p);i?ctx.lineTo(...s):ctx.moveTo(...s)});ctx.closePath();
@@ -433,11 +436,12 @@ function draw(){
       const c=sc(q.c);ctx.beginPath();ctx.arc(c[0],c[1],q.rad*V.s,rad(-q.s),rad(-q.e),true);
       ctx.strokeStyle=selO?laser:mute;ctx.lineWidth=selO?1.5:1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
     }else if(q.t==='dim'){
-      if(V.s<.5&&!selW)continue;
-      ctx.font='700 13px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(q.txt).width;
-      const m=sc(q.mid),off=q.th*V.s+12+Math.abs(q.n[0])*(tw/2+4)+Math.abs(q.n[1])*10;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW);
+      const fs=LP.dim;ctx.font='700 '+fs.toFixed(1)+'px'+FONT;const tw=ctx.measureText(q.txt).width;
+      if(!selW&&tw>q.len*V.s*1.15)continue;  // label longer than its wall on screen: hide it until you zoom in
+      const m=sc(q.mid),off=q.th*V.s+fs*.9+Math.abs(q.n[0])*(tw/2+fs*.3)+Math.abs(q.n[1])*fs*.8;pillText(q.txt,m[0]+q.n[0]*off,m[1]-q.n[1]*off,selW?laser:ink,selW,fs);
     }else if(q.t==='text'){
-      const p=sc(q.p);ctx.font=(q.small?'400 12px ':'600 14px ')+'-apple-system,Segoe UI,sans-serif';ctx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]);
+      const p=sc(q.p),fs=q.small?LP.small:LP.name;ctx.font=(q.small?'400 ':'600 ')+fs.toFixed(1)+'px'+FONT;
+      if(q.bw!=null&&(ctx.measureText(q.txt).width>q.bw*V.s*.85||fs*2.6>q.bh*V.s))continue;  // room too small on screen for its namectx.fillStyle=q.small?mute:ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(q.txt,p[0],p[1]+(q.small?LP.name*.6+fs*.6:0));
     }
   }
   // live dimensions for the opening being placed or edited
@@ -446,9 +450,9 @@ function draw(){
     if(w){
       const{s,e}=opSpan(w,so.op),k=24;
       const at=d=>{const p=sc(add(w.a,w.u,d));return[p[0]+w.nIn[0]*k,p[1]-w.nIn[1]*k]};
-      if(s>.4){const p=at(s/2);pillText(fmt(s),p[0],p[1],laser,true)}
-      if(w.L-e>.4){const p=at((e+w.L)/2);pillText(fmt(w.L-e),p[0],p[1],laser,true)}
-      const p=at((s+e)/2),k2=so.op.type==='door'?0:0;pillText((so.op.type==='door'?'Door ':'Win ')+fmt(e-s),p[0]+w.nIn[0]*(k2+22),p[1]-w.nIn[1]*(k2+22),laser,true);
+      const ofs=Math.max(LP.dim,13);if(s>.4){const p=at(s/2);pillText(fmt(s),p[0],p[1],laser,true,ofs)}
+      if(w.L-e>.4){const p=at((e+w.L)/2);pillText(fmt(w.L-e),p[0],p[1],laser,true,ofs)}
+      const p=at((s+e)/2),k2=so.op.type==='door'?0:0;pillText((so.op.type==='door'?'Door ':'Win ')+fmt(e-s),p[0]+w.nIn[0]*(k2+ofs*1.7),p[1]-w.nIn[1]*(k2+ofs*1.7),laser,true,ofs);
     }
   }
   // the pen: where the next wall starts and where it will head
@@ -684,7 +688,7 @@ function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');
 function turnText(t){return t===0?'straight':(t>0?'R ':'L ')+Math.abs(t)+'°'}
 function renderAll(){
   const r=R(),g=geom(r),so=getOp();
-  $('pname').value=P.name||'';$('denom').value=String(P.denom);$('auto').value=String(P.auto);
+  $('pname').value=P.name||'';$('denom').value=String(P.denom);$('lbl').value=String(P.lbl||1);$('auto').value=String(P.auto);
   $('rooms').innerHTML=P.rooms.map(x=>`<button data-room="${esc(x.id)}" class="${x.id===r.id?'on':''}">${esc(x.name)}</button>`).join('');
   if(document.activeElement!==$('rname'))$('rname').value=r.name;
   $('ceilV').textContent=fmt(r.ceil);
@@ -750,6 +754,7 @@ $('tl').onclick=()=>setTurn(-1);$('tr').onclick=()=>setTurn(1);$('ts').onclick=(
 $('ang').onchange=()=>{if(pending)pending=Math.sign(pending)*Math.abs(+$('ang').value||90);renderAll()};
 $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
 $('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
+$('lbl').onchange=e=>{P.lbl=+e.target.value;save();draw()};
 $('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';renderAll();$('mval').focus();return}setThk(+e.target.value,false)};
 $('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
 $('pname').oninput=e=>{P.name=e.target.value;save()};
@@ -793,7 +798,7 @@ function dxf(){
     if(q.t==='line')o.push('0','LINE','8',q.comp?'WALLS-CALC':q.L,'10',n(q.a[0]),'20',n(q.a[1]),'30','0','11',n(q.b[0]),'21',n(q.b[1]),'31','0');
     else if(q.t==='arc')o.push('0','ARC','8',q.L,'10',n(q.c[0]),'20',n(q.c[1]),'30','0','40',n(q.rad),'50',n((q.s+360)%360),'51',n((q.e+360)%360));
     else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40','4','1',q.txt,'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
-    else if(q.t==='text')o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(q.p[1]),'30','0','40',q.small?'4':'6','1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
+    else if(q.t==='text'){const y=q.p[1]-(q.small?10:0);o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(y),'30','0','40',q.small?'4':'6','1',q.txt,'72','1','11',n(q.p[0]),'21',n(y),'31','0')}
   }
   o.push('0','ENDSEC','0','EOF');return o.join('\r\n')+'\r\n';
 }
