@@ -7,7 +7,7 @@ controls it.
 
 - Live: https://drafting1632.github.io/field-measure/ (GitHub Pages, `main`, repo root)
 - Opened in the **Bluefy** browser on the iPad. Safari has no Web Bluetooth.
-- Current version: **v18**. The version is the text `Field Measure vN` in the menu footer.
+- Current version: **v19**. The version is the text `Field Measure vN` in the menu footer.
 
 ## Working with the owner
 
@@ -17,6 +17,17 @@ controls it.
 - Be honest about what was only tested on desktop. He tests on the real iPad and laser.
 - Every label and message in the app is plain language for someone standing in
   a house holding a laser. No jargon, no long text.
+
+## Two regions, one app
+
+There is no separate metric build. `REGION` (`us` or `ar`) is a setting of the device, kept in localStorage `fieldMeasure.region`, set from Menu > Project > Units or by opening the page with `?ar` / `?us`. The remote designer in Argentina uses `https://drafting1632.github.io/field-measure/?ar`.
+
+- Lengths are stored in inches in both regions. Only `fmt()`, `fa()` (area), `parseLen()`, `sizeTag()` and the exports look at the region. Never store metric values.
+- `ar`: metres from 1 m up and centimetres below, decimal comma, m², rounding step `P.mm` (10, 5 or 1). A typed bare number is metres, from 20 up it is centimetres; for a wall thickness it is always centimetres.
+- Wall types: `THK` for the US, `WALLS_AR` for Argentina (key, finished thickness in cm, trade name in Spanish). Five Argentine types are 15 cm, so a wall stores its key next to its thickness: `P.extK`, `P.intK`, `r.thkK`, `w.thkK`, `r.calcThkK`. `kindOf()` mirrors `thkOf()`.
+- Openings start at `DEF()` sizes: 80 x 205 cm door, 120 x 110 cm window with a 90 cm sill in Argentina.
+- DXF is written in metres in Argentina (`$INSUNITS` 6). The Send to Revit job file stays in inches in both regions, and the Revit importer has no mapping for Argentine wall types yet.
+- The interface is English in both regions. Only wall type names are Spanish.
 
 ## Files
 

@@ -311,7 +311,8 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
     </section>
     <section>
       <h2>Display</h2>
-      <div class="row"><label for="denom" class="lab" style="width:74px">Round to</label><select id="denom"><option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option></select></div>
+      <div class="row"><label for="region" class="lab" style="width:74px">Units</label><select id="region" style="flex:1 1 160px"><option value="us">USA: feet and inches</option><option value="ar">Argentina: metric</option></select></div>
+      <div class="row"><label for="denom" class="lab" style="width:74px">Round to</label><select id="denom"></select></div>
       <div class="row"><label for="lbl" class="lab" style="width:74px">Labels</label><select id="lbl"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.3">Large</option></select></div>
     </section>
     <section>
@@ -352,7 +353,7 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
       </ul>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v18</div>
+  <div class="foot">1632 Drafting · Field Measure v19</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
@@ -360,7 +361,7 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
     <h3 id="sheetT">Export</h3>
     <p class="note">Send to Revit makes one file for the whole house, every floor. Save it to the project's Drive folder. In Revit it becomes real walls, doors, windows, rooms, stairs and fixtures on the Existing phase.</p>
     <div class="row" style="margin-top:12px"><button id="xRevit" class="primary">Send to Revit</button></div>
-    <p class="note" style="margin-top:14px">DXF is a drawing to trace over: Insert, Import CAD, units inches.</p>
+    <p class="note" style="margin-top:14px" id="dxfNote"></p>
     <p class="note" id="xNote"></p>
     <div class="row"><button id="xDxf">Save DXF</button><button id="xCopy">Copy DXF</button></div>
     <div class="row"><button id="xPng">Save plan sheet (picture)</button><button id="xCsv">Save wall list (CSV)</button></div>
@@ -387,6 +388,32 @@ const SYNC=new Uint8Array([0xC0,0x55,0x02,0x01,0x00,0x1A]);
 const KEY='fieldMeasure.v1';
 const THK=[[0,'None (lines only)'],[3.5,'3 1/2" stud only'],[4.5,'4 1/2" 2x4 + drywall'],[5.5,'5 1/2" 2x4 exterior (typ.)'],[6.5,'6 1/2" 2x6 + drywall'],[7.5,'7 1/2" 2x6 exterior (typ.)'],[8,'8" block']];
 const $=id=>document.getElementById(id);
+// Region decides how lengths read and which wall types are offered. Lengths are always STORED in inches.
+//   us: feet and inches, square feet, wood-frame walls.   ar: metres and centimetres, m2, Argentine masonry and dry walls.
+// It is a setting of this device, not of the project. Opening the page with ?ar or ?us in the address sets it.
+let REGION='us';
+try{const q=location.search;if(/[?&]ar(&|=|$)/i.test(q))localStorage.setItem('fieldMeasure.region','ar');else if(/[?&]us(&|=|$)/i.test(q))localStorage.setItem('fieldMeasure.region','us');
+  if(localStorage.getItem('fieldMeasure.region')==='ar')REGION='ar'}catch(e){}
+const AR=()=>REGION==='ar',CM=1/2.54;
+// Argentina: key, finished thickness in cm (with plaster or boards), trade name. Several share a thickness, so a wall remembers its key.
+const WALLS_AR=[['h8',10,'Ladrillo hueco 8 (tabique)'],['h12',15,'Ladrillo hueco 12'],['h18',20,'Ladrillo hueco 18'],['c15',15,'Ladrillo común de 15'],['c30',30,'Ladrillo común de 30'],
+  ['b20',20,'Bloque de hormigón 20'],['b13',15,'Bloque de hormigón 13'],['r15',15,'HCCA (Retak) 15'],['sf',15,'Steel frame, perfil 100'],['dw',9.5,'Durlock, tabique simple 70']];
+const dec=t=>AR()?String(t).replace('.',','):String(t);
+// Sizes a new opening starts with (inches).
+const DEF=()=>AR()?{dw:80*CM,dh:205*CM,ww:120*CM,wh:110*CM,sill:90*CM}:{dw:36,dh:80,ww:36,wh:48,sill:36};
+// Choices for a thickness list: val goes in the <select>, t is inches, k is the wall type key (Argentina only).
+function thkOpts(none){
+  const o=AR()?WALLS_AR.map(([k,cm,name])=>({val:k,t:cm*CM,k,label:dec(cm)+' cm · '+name})):THK.slice(1).map(([v,l])=>({val:String(v),t:v,k:null,label:l}));
+  if(none)o.unshift({val:'0',t:0,k:null,label:AR()?'Sin espesor (solo líneas)':THK[0][1]});
+  return o;
+}
+function thkPick(o,t,k){
+  let m=AR()?o.find(x=>x.k&&x.k===k)||(t===0?o.find(x=>x.t===0):null):o.find(x=>Math.abs(x.t-t)<1e-6);
+  if(!m){m={val:String(t),t,k:null,label:fmt(t)+' custom'};o.push(m)}
+  return m;
+}
+const thkVal=v=>{const w=WALLS_AR.find(x=>x[0]===v);return w?{t:w[1]*CM,k:w[0]}:{t:+v,k:null}};
+const kindName=k=>{const w=WALLS_AR.find(x=>x[0]===k);return w?w[2]:''};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rad=d=>d*Math.PI/180;
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -395,12 +422,22 @@ const add=(p,v,k=1)=>[p[0]+v[0]*k,p[1]+v[1]*k];
 
 /* ---------- lengths (stored in inches) ---------- */
 function gcd(a,b){return b?gcd(b,a%b):a}
-function fmt(v,d){d=d||P.denom||16;if(v==null||!isFinite(v))return'—';const st=Math.round(v*d),ft=Math.floor(st/(12*d)),r=st-ft*12*d,i=Math.floor(r/d),f=r-i*d;let s=(ft?ft+"' ":'')+(i||!f||ft?i:'');if(f){const g=gcd(f,d);s+=(s?' ':'')+f/g+'/'+d/g}return s.trim()+'"'}
+// Metric: metres from 1 m up, centimetres below; rounded to the project's step (1 cm, 5 mm or 1 mm).
+function fmtM(v){const mm=P.mm||10,x=Math.round(v*25.4/mm)*mm;return Math.abs(x)>=1000?dec((x/1000).toFixed(mm>=10?2:3))+' m':dec((x/10).toFixed(mm>=10?0:1))+' cm'}
+// Area from square inches.
+function fa(a,d){return AR()?dec((a*0.00064516).toFixed(d==null?2:d+1))+' m²':(a/144).toFixed(d||0)+' sf'}
+function fmt(v,d){if(v==null||!isFinite(v))return'—';if(AR())return fmtM(v);d=d||P.denom||16;const st=Math.round(v*d),ft=Math.floor(st/(12*d)),r=st-ft*12*d,i=Math.floor(r/d),f=r-i*d;let s=(ft?ft+"' ":'')+(i||!f||ft?i:'');if(f){const g=gcd(f,d);s+=(s?' ':'')+f/g+'/'+d/g}return s.trim()+'"'}
 function num(t){if(t.includes('/')){const[a,b]=t.split('/');return +a/+b}return +t}
-function parseLen(s,allowZero){
+// small: the value is a small one (a wall thickness), so in metric a bare number means centimetres.
+function parseLen(s,allowZero,small){
   s=String(s).trim().toLowerCase().replace(/[″”]/g,'"').replace(/[′’]/g,"'");
   if(!s)return null;
   const ok=v=>Number.isFinite(v)&&(v>0||allowZero&&v===0)?v:null;
+  if(AR()){
+    s=s.replace(',','.');
+    // a bare number is metres; from 20 up it can only be centimetres in a house (325 = 3,25 m)
+    if(/^[\d.]+$/.test(s)){const v=+s;return ok(small||v>=20?v/2.54:v/.0254)}
+  }
   const m=s.match(/^([\d.]+)\s*(mm|cm|m|in|")$/);
   if(m){const v=+m[1];return ok({mm:v/25.4,cm:v/2.54,m:v/.0254,in:v,'"':v}[m[2]])}
   const inchOnly=/("|in)$/.test(s)&&!/'|ft/.test(s);
@@ -435,7 +472,7 @@ let P=null;
  try{P=JSON.parse(raw)}catch(e){P=null}}
 function fixup(){
   if(!P||!Array.isArray(P.rooms))P=newProject();
-  if(P.extT==null)P.extT=P.thk??5.5;if(P.intT==null)P.intT=4.5;
+  if(P.extT==null)P.extT=P.thk??5.5;if(P.intT==null)P.intT=4.5;applyRegion();
   if(!Array.isArray(P.floors)||!P.floors.length)P.floors=[{id:'f1',name:'Floor 1'}];
   if(!P.floors.some(f=>f.id===P.floor))P.floor=P.floors[0].id;
   P.stairs=(Array.isArray(P.stairs)?P.stairs:[]).filter(s=>P.floors.some(f=>f.id===s.floor));
@@ -470,7 +507,8 @@ function openProject(id){
   if(!d||!Array.isArray(d.rooms)){toast('That project could not be opened');return}
   P=d;fixup();fresh();save();renderAll();fit();
 }
-function createProject(){save();const e=P.extT,i=P.intT;P=newProject();P.extT=e;P.intT=i;fixup();fresh();save();renderAll();fit()}
+// A new project keeps the wall types of the one before, unless those belong to the other region.
+function createProject(){save();const keep=AR()?!!P.extK:!P.extK,e=P.extT,i=P.intT,ek=P.extK,ik=P.intK;P=newProject();if(keep){P.extT=e;P.intT=i;P.extK=ek;P.intK=ik;P.reg=REGION}fixup();fresh();save();renderAll();fit()}
 function duplicateProject(){save();const c=JSON.parse(JSON.stringify(P));c.pid=uid();c.name=(P.name||'Untitled project')+' copy';c.rooms.forEach(r=>{r.photos=[]});P=c;fresh();save();renderAll()}
 function deleteProject(id){
   LS.del('fieldMeasure.p.'+id);LS.set('fieldMeasure.index',JSON.stringify(index().filter(x=>x.id!==id)));dropPhotos(id);
@@ -512,6 +550,8 @@ function parentOf(r){
   let best=null;for(const o of rooms(r.floor)){if(o===r)continue;const go=geom(o);if(!go.closed||go.area<=g.area)continue;if(inPoly(c,wpoly(o))&&(!best||go.area<geom(best).area))best=o}
   return best;
 }
+// The wall type key that goes with thkOf (Argentina). It only counts where the thickness itself comes from.
+function kindOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return(w?w.thkK:r.calcThkK)||null;if(w?w.int:r.calcInt)return P.intK||null;return(r.thk!=null?r.thkK:(parentOf(r)?P.intK:P.extK))||null}
 function thkOf(r,i){const w=i<r.walls.length?r.walls[i]:null,t=w?w.thk:r.calcThk;if(t!=null)return t;if(w?w.int:r.calcInt)return P.intT;return r.thk??(parentOf(r)?P.intT:P.extT)}  // a room inside a room gets interior partitions
 function inter(p1,u1,p2,u2){const c=u1[0]*u2[1]-u1[1]*u2[0];if(Math.abs(c)<1e-9)return null;const s=((p2[0]-p1[0])*u2[1]-(p2[1]-p1[1])*u2[0])/c;return add(p1,u1,s)}
 // Walls in world inches: interior face a→b, outward normal n, thickness t, mitered outer corners A,B.
@@ -531,7 +571,11 @@ function wallsW(r){
   });
   return{g,S};
 }
-function sizeTag(o){const f=v=>{const t=Math.round(v);return Math.floor(t/12)+''+t%12};return(o.type==='open'?'CO ':'')+f(o.w)+f(o.h||80)}
+// US: 3068 = 3'-0" x 6'-8". Argentina: 80x205 = width x height in cm.
+function sizeTag(o){
+  if(AR())return(o.type==='open'?'Vano ':'')+Math.round(o.w*2.54)+'x'+Math.round((o.h||DEF().dh)*2.54);
+  const f=v=>{const t=Math.round(v);return Math.floor(t/12)+''+t%12};return(o.type==='open'?'CO ':'')+f(o.w)+f(o.h||80)}
+const bareTag=o=>sizeTag(o).replace(/^(CO|Vano) /,'');
 function opSpan(w,o){const s=clamp(o.off,0,w.L),e=clamp(o.off+o.w,0,w.L);return{s,e}}
 // Everything drawable, in world inches. Used by the screen and by DXF export.
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
@@ -623,7 +667,7 @@ function prims(fid){
       const v=g.closed?g.verts:g.p;let cx=0,cy=0;for(const q of v){cx+=q[0];cy+=q[1]}
       const c=toW(r,[cx/v.length,cy/v.length]),wv=v.map(q=>toW(r,q)),xs=wv.map(q=>q[0]),ys=wv.map(q=>q[1]),bw=Math.max(...xs)-Math.min(...xs),bh=Math.max(...ys)-Math.min(...ys);
       let net=g.area,kids=0;for(const X of RWs)if(X.r!==r&&parentOf(X.r)===r){kids++;net-=X.g.area;for(const w of X.S){const cov=w.cover.reduce((s,c)=>s+(c.e-c.s),0);net-=Math.max(0,w.L-cov)*w.t}}
-      out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:r.name+(g.closed?'  '+(net/144).toFixed(0)+' sf'+(kids?' net':''):''),r});
+      out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:r.name+(g.closed?'  '+fa(net)+(kids?' net':''):''),r});
       if(r.ceil)out.push({t:'text',L:'ROOMS',p:c,bw,bh,txt:'Clg '+fmt(r.ceil),r,small:true});
     }
   }
@@ -946,7 +990,7 @@ cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endP
 cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-e.deltaY*.0015),wm=ws([e.offsetX,e.offsetY]);V.s=clamp(V.s*f,.15,20);V.ox=e.offsetX-wm[0]*V.s;V.oy=e.offsetY+wm[1]*V.s;draw()},{passive:false});
 
 /* ---------- palette: drag a door or window onto a wall ---------- */
-function newOp(type,wall){return{id:uid(),type,wall,off:0,w:36,h:type==='window'?48:80,sill:type==='window'?36:0,flip:false,out:false}}
+function newOp(type,wall){const d=DEF(),win=type==='window';return{id:uid(),type,wall,off:0,w:win?d.ww:d.dw,h:win?d.wh:d.dh,sill:win?d.sill:0,flip:false,out:false}}
 function addOnSelected(type){
   const r=R();if(!sel||sel.room!==r.id){toast('Drag it onto a wall, or tap a wall first');return}
   const w=wallsW(r).S.find(x=>x.sg.i===sel.seg);if(!w)return;
@@ -1000,11 +1044,12 @@ for(const b of $('trayG').querySelectorAll('button')){
 /* ---------- readings ---------- */
 let lastR={v:null,t:0},AC=null;
 function beep(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1760;g.gain.value=.06;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.07)}catch(e){}}
-function setThk(v,whole){
+function setThk(v,whole,k){
+  k=k||null;
   act(()=>{
     const r=R();
-    if(whole||!sel||sel.room!==r.id){r.thk=v;r.walls.forEach(w=>{if(!w.int)delete w.thk});delete r.calcThk}  // interior walls keep the interior setting
-    else if(sel.seg<r.walls.length)r.walls[sel.seg].thk=v;else r.calcThk=v;
+    if(whole||!sel||sel.room!==r.id){r.thk=v;r.thkK=k;r.walls.forEach(w=>{if(!w.int)delete w.thk});delete r.calcThk}  // interior walls keep the interior setting
+    else if(sel.seg<r.walls.length){const w=r.walls[sel.seg];w.thk=v;w.thkK=k}else{r.calcThk=v;r.calcThkK=k}
   });
 }
 function reading(inches,src){
@@ -1218,7 +1263,7 @@ function renderAll(){
   $('roomsTitle').textContent='Rooms on '+floorName();
   // project summary and the list of saved projects
   const sm=summary(),tot=sm.reduce((a,f)=>a+f.area,0),open=P.rooms.filter(x=>x.walls.length&&!geom(x).closed).length;
-  $('summary').innerHTML='<table class="sum">'+[...sm].reverse().map(f=>`<tr><td>${esc(f.name)} · ${f.n} room${f.n===1?'':'s'}</td><td>${f.area.toFixed(0)} sf</td></tr>`).join('')+`<tr><td>Total inside area</td><td>${tot.toFixed(0)} sf</td></tr></table>`+(open?`<p class="note">${open} room${open===1?' is':'s are'} not closed yet and not counted.</p>`:'');
+  $('summary').innerHTML='<table class="sum">'+[...sm].reverse().map(f=>`<tr><td>${esc(f.name)} · ${f.n} room${f.n===1?'':'s'}</td><td>${fa(f.area*144)}</td></tr>`).join('')+`<tr><td>Total inside area</td><td>${fa(tot*144)}</td></tr></table>`+(open?`<p class="note">${open} room${open===1?' is':'s are'} not closed yet and not counted.</p>`:'');
   $('projects').innerHTML=index().map(x=>`<li class="${x.id===P.pid?'sel':''}"><span class="wn" data-proj="${esc(x.id)}">${x.id===P.pid?'Open':'Go'}</span><span class="pj" data-proj="${esc(x.id)}"><b>${esc(x.name||'Untitled project')}</b><small>${x.rooms||0} room${x.rooms===1?'':'s'} · ${esc(new Date(x.t).toLocaleDateString())}</small></span><span></span><button class="x" data-pdel="${esc(x.id)}" aria-label="Delete project">×</button></li>`).join('');
   $('redo').hidden=!redo.length;
   $('pname').value=P.name||'';$('denom').value=String(P.denom);$('lbl').value=String(P.lbl||1);$('auto').value=String(P.auto);
@@ -1229,17 +1274,22 @@ function renderAll(){
   $('walls').innerHTML=segs.map(s=>{const t=thkOf(r,s.i),tt=(s.i===0||s.computed?'':turnText(r.walls[s.i].turn)+' · ')+(t?fmt(t):'line')+(!s.computed&&r.walls[s.i].assumed?' · copied':'');return`<li class="${selHere&&selHere.i===s.i?'sel':''}"><span class="wn" data-sel="${s.i}">W${s.i+1}</span>${s.computed?`<span>${fmt(s.len)} calc</span>`:`<input data-len="${s.i}" value="${esc(fmt(s.len))}" aria-label="Wall ${s.i+1} length">`}<span class="turn" data-sel="${s.i}">${esc(tt)}</span>${s.computed?'<span></span>':`<button class="x" data-del="${s.i}" aria-label="Delete wall ${s.i+1}">×</button>`}</li>`}).join('');
   $('wallsNote').textContent=r.walls.length?(g.closed?'':'Next wall turns '+turnText(pending)+'. Tap Turn on the bar to change it before you shoot.'):'Shoot the first wall. Stand in a corner and aim along the wall to the next corner.';
   // thickness: shows the selected wall, or the room's default
-  const tv=selHere?thkOf(r,selHere.i):r.thk;
-  const opts=THK.slice();if(!opts.some(o=>Math.abs(o[0]-tv)<1e-6))opts.push([tv,fmt(tv)+' custom']);
-  $('thk').innerHTML=opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')+'<option value="custom">Custom…</option>';
-  $('thk').value=String(opts.find(o=>Math.abs(o[0]-tv)<1e-6)[0]);
-  for(const[id,v]of[['extT',P.extT],['intT',P.intT]]){const o=THK.slice(1);if(!o.some(x=>Math.abs(x[0]-v)<1e-6))o.push([v,fmt(v)+' custom']);$(id).innerHTML=o.map(([x,l])=>`<option value="${x}">${esc(l)}</option>`).join('');$(id).value=String(o.find(x=>Math.abs(x[0]-v)<1e-6)[0])}
-  $('thkNote').textContent=selHere?((selHere.i<r.walls.length?r.walls[selHere.i].int:r.calcInt)?'Interior wall, shared with the next room. ':'Exterior wall. ')+`Changing thickness here affects W${selHere.i+1} only.`:'Tap a wall to set it alone.';
+  const tv=selHere?thkOf(r,selHere.i):(r.thk??(parentOf(r)?P.intT:P.extT)),tk=selHere?kindOf(r,selHere.i):(r.thk!=null?r.thkK:(parentOf(r)?P.intK:P.extK));
+  const opts=thkOpts(true),cur=thkPick(opts,tv,tk);
+  $('thk').innerHTML=opts.map(o=>`<option value="${esc(o.val)}">${esc(o.label)}</option>`).join('')+'<option value="custom">Custom…</option>';
+  $('thk').value=cur.val;
+  for(const[id,v,k]of[['extT',P.extT,P.extK],['intT',P.intT,P.intK]]){const o=thkOpts(false),c=thkPick(o,v,k);$(id).innerHTML=o.map(x=>`<option value="${esc(x.val)}">${esc(x.label)}</option>`).join('');$(id).value=c.val}
+  // rounding step and what to type, by region
+  $('denom').innerHTML=AR()?'<option value="10">1 cm</option><option value="5">5 mm</option><option value="1">1 mm</option>':'<option value="16">1/16"</option><option value="8">1/8"</option><option value="4">1/4"</option>';
+  $('denom').value=String(AR()?P.mm||10:P.denom);$('region').value=REGION;
+  $('mval').placeholder=AR()?(aim==='thk'?'15 (cm)':'3,25 or 325 cm'):'12\' 6 1/2" or 3.81m';
+  $('dxfNote').textContent=AR()?'DXF is a drawing to trace over. Units: metres.':'DXF is a drawing to trace over: Insert, Import CAD, units inches.';
+  $('thkNote').textContent=selHere?(kindName(kindOf(r,selHere.i))?kindName(kindOf(r,selHere.i))+'. ':'')+((selHere.i<r.walls.length?r.walls[selHere.i].int:r.calcInt)?'Interior wall, shared with the next room. ':'Exterior wall. ')+`Changing thickness here affects W${selHere.i+1} only.`:'Tap a wall to set it alone.';
   const c=$('closure');
   const asmN=r.walls.filter(w=>w.assumed).length;
-  if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed, marked ≈). Tap one, then Re-measure, to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${(g.area/144).toFixed(1)} sf.`;
-  else if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${(g.area/144).toFixed(1)} sf.`}
-  else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${(g.area/144).toFixed(1)} sf.`;
+  if(r.closed==='adjust'&&asmN)c.innerHTML=`Rectangle from 2 shots. ${asmN} wall${asmN>1?'s':''} copied, not measured (dashed, marked ≈). Tap one, then Re-measure, to check square.${g.err>.05?` <span class="${g.err<=1?'good':g.err<=3?'warn':'bad'}">Measured so far, it is off by ${esc(fmt(g.err))}.</span>`:''} Area ${fa(g.area,1)}.`;
+  else if(r.closed==='adjust'&&g.err!=null){const e=g.err,cls=e<=1?'good':e<=3?'warn':'bad';c.innerHTML=`<span class="${cls}">Closure error ${esc(fmt(e))}${isFinite(g.ratio)?' (1:'+Math.round(g.ratio)+')':''}</span>. ${e<=1?'Good. Spread evenly over the walls.':e<=3?'Acceptable. Spread evenly over the walls.':'Too big: check a wall length or a corner angle.'} Area ${fa(g.area,1)}.`}
+  else if(r.closed==='wall')c.textContent=`Closed with a calculated wall of ${fmt(segs[segs.length-1].len)}. Area ${fa(g.area,1)}.`;
   else c.textContent=r.walls.length===2?'Square room? Tap Close room now: the other two walls are copied from these.':r.walls.length>=3?'When you shoot the last wall, tap Close room to check closure.':'';
   $('closeWall').hidden=g.closed||r.walls.length<2;$('reopen').hidden=!g.closed;$('closeRow').hidden=$('closeWall').hidden&&$('reopen').hidden;
   // inspector card on the plan: the tapped wall or opening
@@ -1266,11 +1316,11 @@ function renderAll(){
     $('sGo').textContent=here?(ab?'Go up to '+ab.name:'Add the floor above'):'Go down to '+floorName(st.floor);
     $('opNote').textContent='Tap Width or Length, then shoot or type it. Count the risers (steps up). Drag the stair to place it; it sticks to walls.';
   }
-  if(rc){$('opTitle').textContent='Room'+(g.closed?' · '+(g.area/144).toFixed(0)+' sf':'');$('opNote').textContent=''}
+  if(rc){$('opTitle').textContent='Room'+(g.closed?' · '+fa(g.area):'');$('opNote').textContent=''}
   if(so){
-    const ty=so.op.type,pre=ty==='window'?[24,30,36,48,60,72]:[24,28,30,32,36,60,72];
-    $('opTitle').textContent=(ty==='door'?'Door':ty==='window'?'Window':'Opening')+' '+sizeTag(so.op).replace('CO ','')+' · '+so.r.name+' W'+(so.op.wall+1);
-    $('offV').textContent=fmt(so.op.off);$('wV').textContent=fmt(so.op.w);$('ohV').textContent=fmt(so.op.h);$('osV').textContent=fmt(so.op.sill)==='—'||!so.op.sill?'0"':fmt(so.op.sill);$('f-os').hidden=ty!=='window';
+    const ty=so.op.type,pre=AR()?(ty==='window'?[60,80,100,120,150,180,200]:[60,70,80,90,120,160]).map(c=>c*CM):ty==='window'?[24,30,36,48,60,72]:[24,28,30,32,36,60,72];
+    $('opTitle').textContent=(ty==='door'?'Door':ty==='window'?'Window':'Opening')+' '+bareTag(so.op)+' · '+so.r.name+' W'+(so.op.wall+1);
+    $('offV').textContent=fmt(so.op.off);$('wV').textContent=fmt(so.op.w);$('ohV').textContent=fmt(so.op.h);$('osV').textContent=fmt(so.op.sill||0);$('f-os').hidden=ty!=='window';
     $('opPre').innerHTML=pre.map(v=>`<button data-pw="${v}" class="${Math.abs(so.op.w-v)<.01?'on':''}">${esc(fmt(v))}</button>`).join('');
     $('tyDoor').classList.toggle('on',ty==='door');$('tyWin').classList.toggle('on',ty==='window');$('tyOpen').classList.toggle('on',ty==='open');
     $('doorRow').hidden=so.op.type!=='door';
@@ -1310,12 +1360,19 @@ $('ops').onclick=e=>{
 $('turnBtn').onclick=()=>{const a=Math.abs(+$('ang').value||90);pending=pending>0?-a:pending<0?0:a;renderAll()};
 $('ang').onchange=()=>{if(pending)pending=Math.sign(pending)*Math.abs(+$('ang').value||90);renderAll()};
 $('auto').onchange=e=>{P.auto=+e.target.value;resetTurn();save();renderAll()};
-$('denom').onchange=e=>{P.denom=+e.target.value;save();renderAll()};
+$('denom').onchange=e=>{if(AR())P.mm=+e.target.value;else P.denom=+e.target.value;save();renderAll()};
 $('lbl').onchange=e=>{P.lbl=+e.target.value;save();draw()};
-$('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';showType(true);return}setThk(+e.target.value,false)};
-$('extT').onchange=e=>act(()=>{P.extT=+e.target.value;P.rooms.forEach(r=>{r.thk=null})});
-$('intT').onchange=e=>act(()=>{P.intT=+e.target.value});
-$('thkAll').onclick=()=>{const r=R(),v=sel&&sel.room===r.id?thkOf(r,sel.seg):r.thk;setThk(v,true);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
+$('thk').onchange=e=>{if(e.target.value==='custom'){aim='thk';showType(true);return}const c=thkVal(e.target.value);setThk(c.t,false,c.k)};
+$('extT').onchange=e=>act(()=>{const c=thkVal(e.target.value);P.extT=c.t;P.extK=c.k;P.rooms.forEach(r=>{r.thk=null;r.thkK=null})});
+$('intT').onchange=e=>act(()=>{const c=thkVal(e.target.value);P.intT=c.t;P.intK=c.k});
+// Switch between feet-and-inches with US walls and metric with Argentine walls. Measurements already taken do not change, only how they read.
+function applyRegion(){
+  if(P.reg===REGION||P.rooms.some(r=>r.walls.length))return;  // never touch a project that already has walls
+  if(AR()){P.extT=20*CM;P.extK='h18';P.intT=10*CM;P.intK='h8'}else{P.extT=5.5;P.intT=4.5;P.extK=P.intK=null}
+  P.rooms.forEach(r=>{r.thk=null;r.thkK=null});P.reg=REGION;
+}
+$('region').onchange=e=>{REGION=e.target.value==='ar'?'ar':'us';LS.set('fieldMeasure.region',REGION);applyRegion();save();renderAll();toast(AR()?'Metric, with Argentine wall types':'Feet and inches, with US wall types')};
+$('thkAll').onclick=()=>{const r=R(),on=sel&&sel.room===r.id,v=on?thkOf(r,sel.seg):r.thk,k=on?kindOf(r,sel.seg):r.thkK;setThk(v,true,k);toast('All walls in '+r.name+': '+(v?fmt(v):'lines only'))};
 $('pname').oninput=e=>{P.name=e.target.value;save()};
 $('rname').onchange=e=>{const v=e.target.value.trim();if(v)act(()=>{R().name=v})};
 $('rname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
@@ -1326,13 +1383,13 @@ $('delRoom').onclick=()=>ask('Delete '+R().name+'?','Its walls and openings go t
 document.querySelectorAll('.field').forEach(f=>f.onclick=()=>{aim=aim===f.dataset.f?'wall':f.dataset.f;renderAll()});
 $('addDoor').onclick=()=>addOnSelected('door');$('addWin').onclick=()=>addOnSelected('window');
 const opAct=fn=>{const so=getOp();if(so)act(()=>fn(so.op,so.r))};
-const setType=t=>opAct(o=>{if(o.type===t)return;const wasWin=o.type==='window';o.type=t;if(t==='window'){o.sill=o.sill||36;if(o.h>=78)o.h=48}else{o.sill=0;if(wasWin)o.h=80}});
+const setType=t=>opAct(o=>{if(o.type===t)return;const wasWin=o.type==='window';o.type=t;const d=DEF();if(t==='window'){o.sill=o.sill||d.sill;if(o.h>=78)o.h=d.wh}else{o.sill=0;if(wasWin)o.h=d.dh}});
 $('tyDoor').onclick=()=>setType('door');$('tyWin').onclick=()=>setType('window');$('tyOpen').onclick=()=>setType('open');
 $('opPre').onclick=e=>{const b=e.target.closest('[data-pw]');if(!b)return;const so=getOp();if(!so)return;const w=wallsW(so.r).S.find(x=>x.sg.i===so.op.wall),L=w?w.L:Infinity,c=so.op.off+so.op.w/2;
   act(()=>{so.op.w=Math.min(+b.dataset.pw,L);so.op.off=clamp(Math.round((c-so.op.w/2)*2)/2,0,Math.max(0,L-so.op.w))})};
 $('flipH').onclick=()=>opAct(o=>{o.flip=!o.flip});$('flipS').onclick=()=>opAct(o=>{o.out=!o.out});
 $('opDel').onclick=()=>opAct((o,r)=>{r.ops=r.ops.filter(x=>x!==o);selOp=null});
-$('manual').onsubmit=e=>{e.preventDefault();const v=parseLen($('mval').value,aim==='thk');if(v==null){toast('Try 12\' 6 1/2" or 3.81m');return}$('mval').value='';reading(v,'typed')};
+$('manual').onsubmit=e=>{e.preventDefault();const v=parseLen($('mval').value,aim==='thk',aim==='thk');if(v==null){toast(AR()?'Try 3,25 or 325 cm':'Try 12\' 6 1/2" or 3.81m');return}$('mval').value='';reading(v,'typed')};
 $('undo').onclick=()=>{if(!undo.length){toast('Nothing to undo');return}redo.push(JSON.stringify(P));P=JSON.parse(undo.pop());fixup();sel=null;selOp=null;selSt=null;resetTurn();save();renderAll()};
 $('redo').onclick=()=>{if(!redo.length)return;undo.push(JSON.stringify(P));P=JSON.parse(redo.pop());fixup();sel=null;selOp=null;selSt=null;resetTurn();save();renderAll()};
 $('fit').onclick=fit;
@@ -1458,36 +1515,38 @@ function planSheet(){
     T(cut((P.name||'Untitled project').toUpperCase(),xs-430-m-340,'700 44px'),m+330,y0+72,'700 44px');
     T(floorName().toUpperCase()+'  ·  EXISTING CONDITIONS, FIELD MEASURED',m+330,y0+116,'400 24px','#404040');
     T('Not to scale. Dimensions are to inside finished faces.',m+330,y0+148,'400 20px','#6f6f6f');
-    T('DATE',xs-410,y0+40,'700 16px','#6f6f6f');T(new Date().toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'}),xs-410,y0+72,'400 26px');
-    T(P.floors.length>1?'AREA, THIS FLOOR / ALL':'INSIDE AREA',xs-410,y0+112,'700 16px','#6f6f6f');T(here.area.toFixed(0)+' sf'+(P.floors.length>1?' / '+tot.toFixed(0)+' sf':''),xs-410,y0+146,'400 26px');
+    T('DATE',xs-410,y0+40,'700 16px','#6f6f6f');T(new Date().toLocaleDateString(AR()?'es-AR':'en-US',{year:'numeric',month:'short',day:'numeric'}),xs-410,y0+72,'400 26px');
+    T(P.floors.length>1?'AREA, THIS FLOOR / ALL':'INSIDE AREA',xs-410,y0+112,'700 16px','#6f6f6f');T(fa(here.area*144)+(P.floors.length>1?' / '+fa(tot*144):''),xs-410,y0+146,'400 26px');
     T('ROOM SCHEDULE',xs+24,m+52,'700 24px');T('AREA',cw-m-150,m+52,'700 16px','#6f6f6f','right');T('CEILING',cw-m-24,m+52,'700 16px','#6f6f6f','right');
     let y=m+74;x.beginPath();x.moveTo(xs,y);x.lineTo(cw-m,y);x.stroke();
     for(const r of rooms()){if(!r.walls.length)continue;const g=geom(r);y+=38;if(y>ch-m-200){T('more rooms not shown',xs+24,y,'400 20px','#6f6f6f');break}
-      T(cut(r.name,side-290,'400 22px'),xs+24,y,'400 22px');T(g.closed?(g.area/144).toFixed(0)+' sf':'open',cw-m-150,y,'400 22px','#000','right');T(r.ceil?fmt(r.ceil):'',cw-m-24,y,'400 22px','#000','right');
+      T(cut(r.name,side-290,'400 22px'),xs+24,y,'400 22px');T(g.closed?fa(g.area):'open',cw-m-150,y,'400 22px','#000','right');T(r.ceil?fmt(r.ceil):'',cw-m-24,y,'400 22px','#000','right');
       if(r.note){y+=28;T(cut(r.note,side-48,'400 18px'),xs+24,y,'400 18px','#6f6f6f')}}
-    x.beginPath();x.moveTo(xs,ch-m-150);x.lineTo(cw-m,ch-m-150);x.stroke();T('NOTES',xs+24,ch-m-116,'700 16px','#6f6f6f');T('≈ is a wall copied from the opposite side,',xs+24,ch-m-88,'400 17px','#404040');T('not measured.',xs+24,ch-m-66,'400 17px','#404040');T('Opening tags read width then height:',xs+24,ch-m-40,'400 17px','#404040');T('3068 is 3\'-0" x 6\'-8".',xs+24,ch-m-18,'400 17px','#404040');
+    x.beginPath();x.moveTo(xs,ch-m-150);x.lineTo(cw-m,ch-m-150);x.stroke();T('NOTES',xs+24,ch-m-116,'700 16px','#6f6f6f');T('≈ is a wall copied from the opposite side,',xs+24,ch-m-88,'400 17px','#404040');T('not measured.',xs+24,ch-m-66,'400 17px','#404040');T('Opening tags read width then height:',xs+24,ch-m-40,'400 17px','#404040');T(AR()?'80x205 is 80 cm x 205 cm.':'3068 is 3\'-0" x 6\'-8".',xs+24,ch-m-18,'400 17px','#404040');
   }finally{ctx=keep.ctx;PAL=null;SHEET=false;W=keep.W;H=keep.H;dpr=keep.dpr;V.s=keep.s;V.ox=keep.ox;V.oy=keep.oy;labelHits=keep.lh;dimHits=keep.dh;sel=keep.sel;selOp=keep.selOp;selSt=keep.selSt;roomCard=keep.roomCard}
   return c;
 }
 /* ---------- export ---------- */
 function dxf(fid){
-  const o=['0','SECTION','2','HEADER','9','$INSUNITS','70','1','0','ENDSEC','0','SECTION','2','ENTITIES'];
-  const n=v=>(+v).toFixed(4);
+  // US: inches. Argentina: metres (INSUNITS 6, metric flag), so it drops into a metric drawing at true size.
+  const k=AR()?.0254:1,o=['0','SECTION','2','HEADER','9','$INSUNITS','70',AR()?'6':'1','9','$MEASUREMENT','70',AR()?'1':'0','0','ENDSEC','0','SECTION','2','ENTITIES'];
+  const n=v=>(+v*k).toFixed(AR()?5:4),deg=v=>(+v).toFixed(4),th=v=>(v*k).toFixed(4);
   for(const q of prims(fid)){
     if(q.t==='line')o.push('0','LINE','8',q.comp?'WALLS-CALC':q.L,'10',n(q.a[0]),'20',n(q.a[1]),'30','0','11',n(q.b[0]),'21',n(q.b[1]),'31','0');
-    else if(q.t==='arc')o.push('0','ARC','8',q.L,'10',n(q.c[0]),'20',n(q.c[1]),'30','0','40',n(q.rad),'50',n((q.s+360)%360),'51',n((q.e+360)%360));
-    else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40','4','1',q.txt+(q.asm?' (copied)':''),'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
-    else if(q.t==='otag')o.push('0','TEXT','8',q.L,'10',n(q.p[0]),'20',n(q.p[1]),'30','0','40','3','1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
-    else if(q.t==='note')o.push('0','TEXT','8',q.L,'10',n(q.p[0]),'20',n(q.p[1]),'30','0','40','4','1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
-    else if(q.t==='text'){const y=q.p[1]-(q.small?10:0);o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(y),'30','0','40',q.small?'4':'6','1',q.txt,'72','1','11',n(q.p[0]),'21',n(y),'31','0')}
+    else if(q.t==='arc')o.push('0','ARC','8',q.L,'10',n(q.c[0]),'20',n(q.c[1]),'30','0','40',n(q.rad),'50',deg((q.s+360)%360),'51',deg((q.e+360)%360));
+    else if(q.t==='dim'){const p=add(q.mid,q.n,q.th+8);o.push('0','TEXT','8','DIMS','10',n(p[0]),'20',n(p[1]),'30','0','40',th(4),'1',q.txt+(q.asm?' (copied)':''),'72','1','11',n(p[0]),'21',n(p[1]),'31','0')}
+    else if(q.t==='otag')o.push('0','TEXT','8',q.L,'10',n(q.p[0]),'20',n(q.p[1]),'30','0','40',th(3),'1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
+    else if(q.t==='note')o.push('0','TEXT','8',q.L,'10',n(q.p[0]),'20',n(q.p[1]),'30','0','40',th(4),'1',q.txt,'72','1','11',n(q.p[0]),'21',n(q.p[1]),'31','0');
+    else if(q.t==='text'){const y=q.p[1]-(q.small?10:0);o.push('0','TEXT','8','ROOMS','10',n(q.p[0]),'20',n(y),'30','0','40',th(q.small?4:6),'1',q.txt,'72','1','11',n(q.p[0]),'21',n(y),'31','0')}
   }
   o.push('0','ENDSEC','0','EOF');return o.join('\r\n')+'\r\n';
 }
 function csv(){
-  const rows=[['floor','room','wall','length_in','length','turn_deg','thickness_in','type','calculated','closure_error_in','ceiling_in','openings','notes']];
-  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type==='open'?'opening':o.type} ${sizeTag(o).replace('CO ','')} @${fmt(o.off)} w${fmt(o.w)} h${fmt(o.h)}${o.type==='window'?' sill'+fmt(o.sill):''}`).join('; ');rows.push([floorName(r.floor),r.name,'W'+(s.i+1),s.len.toFixed(3),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,thkOf(r,s.i),(s.i<r.walls.length?r.walls[s.i].int:r.calcInt)?'interior':'exterior',s.computed?'yes':'',g.err!=null?g.err.toFixed(3):'',r.ceil?r.ceil.toFixed(3):'',ops,s.i===0?(r.note||''):''])}}
-  if(P.items.length){rows.push([],['floor','fixture','label','width_in','depth_in']);for(const it of P.items)rows.push([floorName(it.floor),KINDS[it.kind][0],it.label||'',it.run.toFixed(3),it.w.toFixed(3)])}
-  if(P.stairs.length){rows.push([],['floor','stair','width_in','run_in','risers','tread_in','goes_up_to']);P.stairs.forEach((s,i)=>{const n=Math.max(2,s.risers|0),ab=floorAbove(s.floor);rows.push([floorName(s.floor),'Stair '+(i+1),s.w.toFixed(3),s.run.toFixed(3),n,(s.run/(n-1)).toFixed(3),ab?ab.name:''])})}
+  const u=AR()?'m':'in',L=v=>AR()?(v*.0254).toFixed(3):(+v).toFixed(3);
+  const rows=[['floor','room','wall','length_'+u,'length','turn_deg','thickness_'+u,'type','wall_type','calculated','closure_error_'+u,'ceiling_'+u,'openings','notes']];
+  for(const r of P.rooms){const g=geom(r);for(const s of g.segs){const ops=r.ops.filter(o=>o.wall===s.i).map(o=>`${o.type==='open'?'opening':o.type} ${bareTag(o)} @${fmt(o.off)} w${fmt(o.w)} h${fmt(o.h)}${o.type==='window'?' sill'+fmt(o.sill):''}`).join('; ');rows.push([floorName(r.floor),r.name,'W'+(s.i+1),L(s.len),fmt(s.len),s.computed||s.i===0?'':r.walls[s.i].turn,AR()?L(thkOf(r,s.i)):thkOf(r,s.i),(s.i<r.walls.length?r.walls[s.i].int:r.calcInt)?'interior':'exterior',kindName(kindOf(r,s.i)),s.computed?'yes':'',g.err!=null?L(g.err):'',r.ceil?L(r.ceil):'',ops,s.i===0?(r.note||''):''])}}
+  if(P.items.length){rows.push([],['floor','fixture','label','width_'+u,'depth_'+u]);for(const it of P.items)rows.push([floorName(it.floor),KINDS[it.kind][0],it.label||'',L(it.run),L(it.w)])}
+  if(P.stairs.length){rows.push([],['floor','stair','width_'+u,'run_'+u,'risers','tread_'+u,'goes_up_to']);P.stairs.forEach((s,i)=>{const n=Math.max(2,s.risers|0),ab=floorAbove(s.floor);rows.push([floorName(s.floor),'Stair '+(i+1),L(s.w),L(s.run),n,L(s.run/(n-1)),ab?ab.name:''])})}
   return rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n');
 }
 /* ---------- Send to Revit ---------- */
@@ -1565,7 +1624,7 @@ function revitJob(){
   for(const it of P.items)fixtures.push({id:it.id,level:codes[it.floor],kind:it.kind,name:KINDS[it.kind][0],label:it.label||'',
     center:pt([it.x,it.y]),rot:rd(it.rot||0),width:rd(it.run),depth:rd(it.w)});
   const levels={};for(const c of Object.values(codes))levels[c]=c==='B'?'BASEMENT FLOOR':/^L[12]$/.test(c)?'T.O F.F LEVEL '+c[1]:c;
-  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v18',project:P.name||'',units:'inches',exported:new Date().toISOString(),
+  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v19',project:P.name||'',units:'inches',exported:new Date().toISOString(),
     floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',walls,joins,openings,rooms:roomsOut,stairs,fixtures};
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
@@ -1586,7 +1645,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 save();renderAll();requestAnimationFrame(()=>{resize();fit()});
 // Keep a copy for when there is no signal in the house. The network copy wins whenever it can be reached.
 if(location.protocol==='https:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__fm={get P(){return P},frame,crc8,revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},kindOf,get REGION(){return REGION},frame,crc8,revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
