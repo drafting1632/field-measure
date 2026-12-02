@@ -352,7 +352,7 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
       </ul>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v17</div>
+  <div class="foot">1632 Drafting · Field Measure v18</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
@@ -1086,33 +1086,59 @@ async function send(ch,bytes,label){
   catch(e){log('→ '+label+' failed: '+e.message)}
 }
 const isHeartbeat=u=>u.length===4&&u[0]===0xC0&&u[1]===0x11;
-// Older lasers: each message is cut into pieces of up to 19 bytes. A piece starts with one byte, (message number << 4) | pieces still to come.
-// Every piece received must be answered with FF <that byte> 00, or the laser stops talking.
-function oldLink(tx,rx){
-  let seq=0,buf=[],last=-1,heard=0,plain=false;
-  const piece=u=>{
-    heard++;
-    if(u.length>=4&&u[0]===0xC0&&u.length===u[2]+4&&(crc8(u)===0||u[1]===0x55||u[1]===0x11)){plain=true;onFrame(u,'4302');return}  // a whole message with no numbering
-    if(u[0]===0xFF){log('4302 ← ack '+hex(u));return}
+// Older lasers (service 00005301). Two kinds have been seen:
+//  - one characteristic (4301) that both takes commands and reports back, with whole messages (GLM 50 C);
+//  - two characteristics (4301 to write, 4302 to listen) where each message is cut into pieces of up to 19 bytes. A piece starts
+//    with one byte, (message number << 4) | pieces still to come, and every piece received must be answered with FF <that byte> 00.
+// `first` is the way to try first; the other way is tried if the laser stays silent, and what the laser sends back settles it.
+function oldLink(tx,rxs,first){
+  let seq=0,buf=[],last=-1,heard=0,mode=first==='plain'?'plain':null,sb=[],sbAt=0;
+  const tag=c=>(c.uuid||'').slice(4,8),wait=ms=>new Promise(r=>setTimeout(r,ms));
+  // whole messages, possibly split or joined by Bluetooth: C0 <command> <length> <data> <crc>, or a reply <status> <length> <data> <crc>
+  const stream=(u,from)=>{
+    if(Date.now()-sbAt>1500)sb=[];sbAt=Date.now();for(const b of u)sb.push(b);
+    for(;;){
+      while(sb.length&&sb[0]!==0xC0&&sb[0]>0x1F)sb.shift();
+      if(!sb.length)break;
+      const h=sb[0]===0xC0?3:2;if(sb.length<h)break;
+      const total=h+sb[h-1]+1;if(sb.length<total)break;
+      const f=new Uint8Array(sb.splice(0,total));
+      if(crc8(f)!==0)log('checksum differs on '+hex(f));
+      if(h===3)onFrame(f,from);else log(from+' ← reply '+hex(f));
+    }
+  };
+  const whole=u=>(u.length>=4&&u[0]===0xC0&&u.length===u[2]+4&&(crc8(u)===0||u[1]===0x55||u[1]===0x11))||(u.length>=3&&u[0]<=0x1F&&u.length===u[1]+3&&crc8(u)===0);
+  const piece=(u,from)=>{
+    if(!u.length)return;heard++;
+    if(mode===null&&whole(u))mode='plain';
+    if(mode==='plain'){stream(u,from);return}
+    mode='numbered';
+    if(u[0]===0xFF){log(from+' ← ack '+hex(u));return}
     const n=u[0];send(tx,new Uint8Array([0xFF,n,0]),'ack');
     if(n!==last-1)buf=[];last=n;for(let k=1;k<u.length;k++)buf.push(u[k]);
     if((n&15)!==0)return;
     const f=new Uint8Array(buf);buf=[];last=-1;
     if(crc8(f)!==0)log('checksum differs on '+hex(f));
-    if(f[0]===0xC0)onFrame(f,'4302');else log('4302 ← reply '+hex(f));
+    if(f[0]===0xC0)onFrame(f,from);else log(from+' ← reply '+hex(f));
   };
-  if(!hooked.has(rx)){hooked.add(rx);rx.addEventListener('characteristicvaluechanged',ev=>piece(bytesOf(ev)))}
+  for(const rx of rxs)if(!hooked.has(rx)){hooked.add(rx);rx.addEventListener('characteristicvaluechanged',ev=>piece(bytesOf(ev),tag(rx)))}
   const numbered=async(bytes,label)=>{
     const n=Math.ceil(bytes.length/19);
     for(let k=0;k<n;k++)await send(tx,new Uint8Array([(seq<<4)|(n-1-k),...bytes.subarray(19*k,19*k+19)]),label);
     seq=(seq+1)%15;
   };
+  const usePlain=()=>mode==='plain'||(mode===null&&first==='plain');
   return{
-    send:(bytes,label)=>plain?send(tx,bytes,label):numbered(bytes,label),
-    // Ask for results the numbered way; if the laser stays silent, ask once more the plain way.
-    start:async()=>{await numbered(SYNC,'sync');await new Promise(r=>setTimeout(r,900));if(!heard){log('no answer, trying plain messages');await send(tx,SYNC,'sync (plain)')}},
+    send:(bytes,label)=>usePlain()?send(tx,bytes,label):numbered(bytes,label),
+    start:async()=>{
+      if(first==='plain'){await send(tx,SYNC,'sync');await wait(900);if(!heard){log('no answer, trying numbered messages');mode=null;await numbered(SYNC,'sync (numbered)');await wait(600);if(!heard)first='plain'}}
+      else{await numbered(SYNC,'sync');await wait(900);if(!heard){log('no answer, trying plain messages');await send(tx,SYNC,'sync (plain)')}}
+    },
   };
 }
+const can=(c,...k)=>k.some(x=>(c.properties||{})[x]);
+const describe=c=>log('char '+c.uuid.slice(4,8)+(can(c,'notify')?' notify':'')+(can(c,'indicate')?' indicate':'')+(can(c,'write')?' write':'')+(can(c,'writeWithoutResponse')?' writeNoResp':''));
+async function listen(c){try{await c.startNotifications();log('listening on '+c.uuid.slice(4,8));return true}catch(e){log('listen failed on '+c.uuid.slice(4,8)+': '+e.message);return false}}
 async function attach(){
   bt('busy','Connecting…');
   const gatt=await dev.gatt.connect();
@@ -1121,19 +1147,28 @@ async function attach(){
   if(!svc)try{svc=await gatt.getPrimaryService(SVC2);old=true;log('older Bosch service found')}catch(e){log('older service not offered ('+e.name+')')}
   if(!svc){const e=new Error('no known service');e.name='NoService';throw e}
   let chars=[];try{chars=await svc.getCharacteristics()}catch(e){log('list characteristics failed: '+e.message)}
-  const want=old?TX2:CHR;
-  let ch=chars.find(c=>c.uuid===want);if(!ch)ch=await svc.getCharacteristic(want);if(!chars.includes(ch))chars.push(ch);
-  let rx=null;if(old){rx=chars.find(c=>c.uuid===RX2);if(!rx){rx=await svc.getCharacteristic(RX2);chars.push(rx)}}
-  const lk=old?oldLink(ch,rx):null;
-  for(const c of chars){
-    const pr=c.properties||{};log('char '+c.uuid.slice(4,8)+(pr.notify?' notify':'')+(pr.indicate?' indicate':'')+(pr.write?' write':'')+(pr.writeWithoutResponse?' writeNoResp':''));
-    if(old?c!==rx:(c!==ch&&!(pr.notify||pr.indicate)))continue;
-    if(!old&&!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
-    try{await c.startNotifications();log('listening on '+c.uuid.slice(4,8))}catch(e){log('listen failed on '+c.uuid.slice(4,8)+': '+e.message)}
+  chars.forEach(describe);
+  let lk=null;
+  if(old){
+    // Write to 4301 (or whatever takes writes). Listen to everything that can report back; on a GLM 50 C that is the same 4301.
+    let tx=chars.find(c=>c.uuid===TX2)||chars.find(c=>can(c,'write','writeWithoutResponse'));
+    if(!tx)tx=await svc.getCharacteristic(TX2);
+    let rxs=chars.filter(c=>can(c,'notify','indicate'));
+    if(!rxs.length){try{rxs=[await svc.getCharacteristic(RX2)]}catch(e){log('no separate listening channel, using '+tx.uuid.slice(4,8));rxs=[tx]}}
+    lk=oldLink(tx,rxs,rxs.some(c=>c.uuid===RX2)?'numbered':'plain');
+    let ok=0;for(const c of rxs)ok+=await listen(c);
+    if(!ok){const e=new Error('the laser would not turn on its reporting channel');e.name='NoService';throw e}
+  }else{
+    let ch=chars.find(c=>c.uuid===CHR);if(!ch){ch=await svc.getCharacteristic(CHR);chars.push(ch);describe(ch)}
+    for(const c of chars){
+      if(c!==ch&&!can(c,'notify','indicate'))continue;
+      if(!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
+      await listen(c);
+    }
+    lk={send:(bytes,label)=>send(ch,bytes,label),start:()=>send(ch,SYNC,'sync')};
   }
   await new Promise(r=>setTimeout(r,500));
-  link=lk||{send:(bytes,label)=>send(ch,bytes,label)};
-  if(old)await lk.start();else await link.send(SYNC,'sync');
+  link=lk;await lk.start();
   clearInterval(attach.ka);attach.ka=setInterval(()=>{if(dev&&dev.gatt.connected&&link)link.send(SYNC,'keep-alive')},240000);  // meter sleeps after 5 min idle
   edgeTold=false;
   bt('on',(dev.name||'Laser')+' connected');
@@ -1530,7 +1565,7 @@ function revitJob(){
   for(const it of P.items)fixtures.push({id:it.id,level:codes[it.floor],kind:it.kind,name:KINDS[it.kind][0],label:it.label||'',
     center:pt([it.x,it.y]),rot:rd(it.rot||0),width:rd(it.run),depth:rd(it.w)});
   const levels={};for(const c of Object.values(codes))levels[c]=c==='B'?'BASEMENT FLOOR':/^L[12]$/.test(c)?'T.O F.F LEVEL '+c[1]:c;
-  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v17',project:P.name||'',units:'inches',exported:new Date().toISOString(),
+  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v18',project:P.name||'',units:'inches',exported:new Date().toISOString(),
     floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',walls,joins,openings,rooms:roomsOut,stairs,fixtures};
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;

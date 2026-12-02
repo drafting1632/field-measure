@@ -19,7 +19,8 @@ def frame(mode, flags, metres, counter=1):
     f = bytes([0xC0, 0x55, 0x10, mode, flags, counter, 0]) + struct.pack("<f", metres) + bytes(8)
     return list(f + bytes([crc8(f)]))
 
-# kind: 'new' = the usual service, 'old' = only the older service, 'none' = neither
+# kind: 'new' = the usual service, 'old' = older service with separate write and listen channels,
+# 'old1' = older service with one channel for both (what a real GLM 50 C reported), 'none' = neither
 MOCK = """
 (() => {
   const KIND = %KIND%, NAME = %NAME%;
@@ -30,13 +31,16 @@ MOCK = """
       emit: arr => { const value = new DataView(new Uint8Array(arr).buffer); L.forEach(f => f({ target: { value, uuid } })); } }; return c; };
   const ch = mk('02a6c0d1-0451-4000-b000-fb3210111989', { indicate: true, write: true });
   const tx = mk('%TX2%', { write: true }), rx = mk('%RX2%', { notify: true });
-  window.__emit = arr => (KIND === 'old' ? rx : ch).emit(arr);
+  const one = mk('%TX2%', { write: true, indicate: true });
+  window.__emit = arr => (KIND === 'old' ? rx : KIND === 'old1' ? one : ch).emit(arr);
   const svcNew = { getCharacteristic: async () => ch, getCharacteristics: async () => [ch] };
   const svcOld = { getCharacteristic: async u => u === '%TX2%' ? tx : rx, getCharacteristics: async () => [tx, rx] };
+  const svcOld1 = { getCharacteristic: async u => { if (u === '%TX2%') return one; throw nf(); }, getCharacteristics: async () => [one] };
   const gatt = { connected: false, disconnect() { gatt.connected = false; window.__disc++; },
     connect: async () => { gatt.connected = true; return { getPrimaryService: async u => {
       if (u === '%SVC%' && KIND === 'new') return svcNew;
       if (u === '%SVC2%' && KIND === 'old') return svcOld;
+      if (u === '%SVC2%' && KIND === 'old1') return svcOld1;
       throw nf(); } }; } };
   const dev = { name: NAME, addEventListener() {}, gatt };
   Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: async opts => { window.__opts = opts; window.__asked++; return dev; } } });
@@ -104,10 +108,41 @@ with sync_playwright() as p:
     pg.click("#shootBtn"); pg.wait_for_timeout(1900)
     sent = pg.evaluate("window.__writes")[n:]
     check(len(sent) == 2 and all(x[1:] == [0xC0, 0x56, 0x01, 0x00, 0x1E] for x in sent) and sent[0][0] == 0x10, f"Shoot sends the trigger in numbered pieces {sent}")
-    # a laser that sends whole messages on the older service is understood too
-    pg.evaluate(f"__emit({frame(0x06, 0x08, 5.08, counter=8)})"); pg.wait_for_timeout(1200)
-    check(len(pg.evaluate("__fm.P.rooms[0].walls")) == 2, "a whole message without numbering is read as well")
     pg.screenshot(path=SHOTS + "/v17-old-laser.png")
+    check(not errs, f"no page errors {errs}")
+    pg.close()
+
+    # ---------- older service with a single channel, whole messages (Julieta's GLM 50 C) ----------
+    pg, errs = page(b, "old1", "Bosch GLM50C x2180")
+    pg.click("#connect"); pg.wait_for_timeout(700)
+    w = pg.evaluate("window.__writes")
+    check(w == [[0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A]], f"one-channel GLM 50 C: sync goes out as a whole message first {w}")
+    reply = [0x00, 0x10] + frame(0x02, 0x08, 0.0)[3:19]; reply.append(crc8(bytes(reply)))
+    pg.evaluate(f"__emit({reply})"); pg.wait_for_timeout(900)
+    check("GLM50C" in pg.inner_text("#btText") and "connected" in pg.inner_text("#btText"), "it connects: " + pg.inner_text("#btText"))
+    check(pg.evaluate("window.__writes") == w, "the laser's reply is not answered with stray bytes, and no second sync is needed")
+    pg.evaluate(f"__emit({frame(0x06, 0x08, 2.54)})"); pg.wait_for_timeout(1100)
+    fr = frame(0x06, 0x08, 5.08, counter=2)
+    pg.evaluate(f"__emit({fr[:12]})"); pg.wait_for_timeout(30); pg.evaluate(f"__emit({fr[12:]})"); pg.wait_for_timeout(80)
+    walls = [round(x["len"]) for x in pg.evaluate("__fm.P.rooms[0].walls")]
+    check(walls == [100, 200], f"shots draw walls, also when Bluetooth splits a message in two {walls}")
+    pg.wait_for_timeout(1100); n = len(pg.evaluate("window.__writes"))
+    pg.click("#shootBtn"); pg.wait_for_timeout(1900)
+    sent = pg.evaluate("window.__writes")[n:]
+    check(sent == [[0xC0, 0x56, 0x01, 0x00, 0x1E]] * 2, f"Shoot sends the trigger as whole messages {sent}")
+    pg.click("#menuBtn"); pg.wait_for_timeout(260); pg.click("[data-tab='proj']"); pg.wait_for_timeout(60)
+    lg = pg.inner_text("#diagLog")
+    check("char 4301 indicate write" in lg and "listening on 4301" in lg, "the log shows the channel it found")
+    check(not errs, f"no page errors {errs}")
+    pg.close()
+
+    # a one-channel laser that stays silent gets the numbered way as a second try
+    pg, errs = page(b, "old1", "Bosch GLM50C x2180")
+    pg.click("#connect"); pg.wait_for_timeout(2300)
+    w = pg.evaluate("window.__writes")
+    check(w == [[0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A], [0x00, 0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A]] and "connected" in pg.inner_text("#btText"), f"silent laser: both ways are tried, then it waits for shots {w}")
+    pg.evaluate(f"__emit({frame(0x06, 0x08, 2.54)})"); pg.wait_for_timeout(80)
+    check(len(pg.evaluate("__fm.P.rooms[0].walls")) == 1, "and a shot still draws")
     check(not errs, f"no page errors {errs}")
     pg.close()
 
