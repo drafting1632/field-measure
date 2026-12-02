@@ -7,7 +7,7 @@ controls it.
 
 - Live: https://drafting1632.github.io/field-measure/ (GitHub Pages, `main`, repo root)
 - Opened in the **Bluefy** browser on the iPad. Safari has no Web Bluetooth.
-- Current version: **v16**. The version is the text `Field Measure vN` in the menu footer.
+- Current version: **v17**. The version is the text `Field Measure vN` in the menu footer.
 
 ## Working with the owner
 
@@ -63,6 +63,9 @@ Laser (Bosch GLM, protocol is community reverse engineered):
 - Enable sync by writing `C0 55 02 01 00 1A` **with response**. Written without response, the laser connects but never sends a measurement. This was the hardest bug so far.
 - A measurement is `C0 55 10 06 ...` with a float32 LE in metres at byte 7. `C0 11 00 3A` is a heartbeat and must be ignored.
 - Remote trigger `C0 56 01 00 1E`: first one turns the laser on, second one measures.
+- The 4th byte of a result is not a fixed `06`. Low 2 bits are the reference edge (2 = back, the factory setting), the upper 6 bits are the function (1 = plain length, 2 = continuous, 63 = failed). Only function 1 becomes a wall. Requiring exactly `06` silently dropped every shot from a laser set to its front edge. The 5th byte holds flags: bit 0 is laser on, other bits are unit settings.
+- Older lasers (GLM 50 C, GLM 100 C, PLR) offer service `00005301-0000-0041-5253-534f46540000` instead (write `00004301-...`, notify `00004302-...`). Messages travel in numbered pieces of up to 19 bytes, first byte `(message number << 4) | pieces left`, and every received piece must be answered with `FF <that byte> 00`. `oldLink()` handles it. **This path is written from the open-source pymtprotocol notes and has not been confirmed on a real GLM 50 C yet.**
+- A service the app does not know must end in a visible message and a disconnect. Web Bluetooth reports a missing service as `NotFoundError`, the same name as closing the device list, so the two must be caught separately.
 - Bluefy does not render `<details>` content. Do not hide anything inside one.
 
 Brand (1632 Drafting design system): black ink on white, hairline rules, square

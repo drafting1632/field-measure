@@ -352,7 +352,7 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
       </ul>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v16</div>
+  <div class="foot">1632 Drafting · Field Measure v17</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
@@ -381,6 +381,8 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
 <script>
 {
 const SVC='02a6c0d0-0451-4000-b000-fb3210111989', CHR='02a6c0d1-0451-4000-b000-fb3210111989';
+// Older Bosch lasers (GLM 50 C, GLM 100 C, PLR 30/40/50 C) offer a different service. They send every message in numbered pieces that must be acknowledged.
+const SVC2='00005301-0000-0041-5253-534f46540000', TX2='00004301-0000-0041-5253-534f46540000', RX2='00004302-0000-0041-5253-534f46540000';
 const SYNC=new Uint8Array([0xC0,0x55,0x02,0x01,0x00,0x1A]);
 const KEY='fieldMeasure.v1';
 const THK=[[0,'None (lines only)'],[3.5,'3 1/2" stud only'],[4.5,'4 1/2" 2x4 + drywall'],[5.5,'5 1/2" 2x4 exterior (typ.)'],[6.5,'6 1/2" 2x6 + drywall'],[7.5,'7 1/2" 2x6 exterior (typ.)'],[8,'8" block']];
@@ -1030,12 +1032,17 @@ function reading(inches,src){
   pending=P.auto;renderAll();
   const e=sc(toW(r,geom(r).end));if(e[0]<40||e[1]<40||e[0]>W-40||e[1]>H-40)fit();  // keep the pen on screen
 }
-function parsePacket(u){
-  // Pushed result: C0 55 10 06 <laser> <counter> 00 <float32 LE metres> ... CRC. 02 = laser state, FE = failed.
-  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10||u[3]!==0x06)return null;
-  const m=new DataView(u.buffer,u.byteOffset,u.byteLength).getFloat32(7,true);
-  return isFinite(m)&&m>0&&m<300?m/0.0254:null;
+// Pushed frame: C0 55 10 <mode> <flags> <counter> .. <float32 LE metres at byte 7> ... CRC.
+// mode: low 2 bits = the edge the laser measures from (2 = its back, the factory setting), upper 6 bits = function
+// (0 = status only, 1 = plain length, 2 = continuous, 63 = failed, others = area, volume, indirect).
+// flags: bit 0 = laser beam on; the other bits are unit settings, so the byte is not simply 0 or 1.
+function frame(u){
+  if(u.length<11||u[0]!==0xC0||u[1]!==0x55||u[2]!==0x10)return null;
+  return{edge:u[3]&3,fn:u[3]>>2,laser:(u[4]&1)===1,m:new DataView(u.buffer,u.byteOffset,u.byteLength).getFloat32(7,true)};
 }
+function parsePacket(u){const f=frame(u);return f&&f.fn===1&&isFinite(f.m)&&f.m>0&&f.m<300?f.m/0.0254:null}
+// Bosch checksum: CRC-8, polynomial 0xA6, start 0xAA. Run over a whole message including its last byte it gives 0.
+function crc8(u){let c=0xAA;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c&0x80?((c<<1)^0xA6)&0xFF:(c<<1)&0xFF}return c}
 
 /* ---------- Bluetooth ---------- */
 let dev=null;const hooked=new WeakSet();
@@ -1045,44 +1052,90 @@ function bt(state,text){
   const sb=$('shootBtn');sb.classList.toggle('off',state!=='on');sb.disabled=state==='busy';sb.querySelector('span').textContent=state==='on'?'Shoot':state==='busy'?'Wait':'Connect';
   if(!state&&text==='Laser disconnected')toast('Laser disconnected. Tap Connect to reconnect.');
 }
-const LOG=[];let pkts=0,used=0,hb=0,laserOn=false;
+const LOG=[];let pkts=0,used=0,hb=0,laserOn=false,link=null,edgeTold=false,hintAt=0;
 const MEAS=new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]);  // same as pressing the laser's button
 // Remote shot: first press turns the laser on (meter reports it), second press measures. The result arrives as a normal event.
-async function shoot(){const ch=window.__ch;if(!ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}
+async function shoot(){if(!link||!dev||!dev.gatt.connected){toast('Connect the laser first');return}
   const b=$('shootBtn');b.disabled=true;
-  try{if(!laserOn){await send(ch,MEAS,'laser on');const t=Date.now();while(!laserOn&&Date.now()-t<1500)await new Promise(r=>setTimeout(r,50))}await send(ch,MEAS,'measure')}
+  try{if(!laserOn){await link.send(MEAS,'laser on');const t=Date.now();while(!laserOn&&Date.now()-t<1500)await new Promise(r=>setTimeout(r,50))}await link.send(MEAS,'measure')}
   finally{setTimeout(()=>{b.disabled=false},500)}}
 
 const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join(' ');
 function log(t){LOG.push(new Date().toLocaleTimeString()+'  '+t);if(LOG.length>200)LOG.shift();$('diagLog').textContent=LOG.slice(-40).join('\n');$('diagSum').textContent=`Laser data: ${pkts} packet${pkts===1?'':'s'} received, ${used} used`}
-function onPacket(ev){
-  const dv=ev.target.value,u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);pkts++;
-  const v=parsePacket(u);if(isHeartbeat(u)){pkts--;hb++;$('diagSum').textContent=`Laser data: ${pkts} packets, ${used} used, ${hb} heartbeats`;return}
-  log((ev.target.uuid||'').slice(4,8)+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
-  if(u.length>4&&u[0]===0xC0&&u[1]===0x55&&u[2]===0x10)laserOn=u[4]===1;  // status/result events carry the laser state
-  if(v!=null){used++;reading(v,'laser')}
+const bytesOf=ev=>{const dv=ev.target.value;return new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)};
+const hint=t=>{if(Date.now()-hintAt>3000){hintAt=Date.now();toast(t)}};
+// One complete message from the laser, whichever way it travelled.
+function onFrame(u,from){
+  pkts++;
+  if(isHeartbeat(u)){pkts--;hb++;$('diagSum').textContent=`Laser data: ${pkts} packets, ${used} used, ${hb} heartbeats`;return}
+  const v=parsePacket(u),f=frame(u);
+  log(from+' ← '+hex(u)+(v!=null?'  = '+fmt(v):'  (not a distance)'));
+  if(!f)return;
+  laserOn=f.laser;
+  if(v!=null){
+    used++;reading(v,'laser');
+    if(f.edge!==2&&!edgeTold){edgeTold=true;setTimeout(()=>toast('Check the laser: it is not measuring from its back edge.'),900)}
+  }
+  else if(f.fn===63)hint('The laser could not get a reading. Try again.');
+  else if(f.fn>1&&f.m>0)hint('Set the laser to plain length. It is in another mode (area, volume or continuous).');
 }
+function onPacket(ev){onFrame(bytesOf(ev),(ev.target.uuid||'').slice(4,8))}
 // The meter only acts on writes WITH response; it silently ignores write-without-response.
 async function send(ch,bytes,label){
   try{if(ch.writeValueWithResponse)await ch.writeValueWithResponse(bytes);else await ch.writeValue(bytes);log('→ '+label+' '+hex(bytes)+' ok')}
   catch(e){log('→ '+label+' failed: '+e.message)}
 }
 const isHeartbeat=u=>u.length===4&&u[0]===0xC0&&u[1]===0x11;
+// Older lasers: each message is cut into pieces of up to 19 bytes. A piece starts with one byte, (message number << 4) | pieces still to come.
+// Every piece received must be answered with FF <that byte> 00, or the laser stops talking.
+function oldLink(tx,rx){
+  let seq=0,buf=[],last=-1,heard=0,plain=false;
+  const piece=u=>{
+    heard++;
+    if(u.length>=4&&u[0]===0xC0&&u.length===u[2]+4&&(crc8(u)===0||u[1]===0x55||u[1]===0x11)){plain=true;onFrame(u,'4302');return}  // a whole message with no numbering
+    if(u[0]===0xFF){log('4302 ← ack '+hex(u));return}
+    const n=u[0];send(tx,new Uint8Array([0xFF,n,0]),'ack');
+    if(n!==last-1)buf=[];last=n;for(let k=1;k<u.length;k++)buf.push(u[k]);
+    if((n&15)!==0)return;
+    const f=new Uint8Array(buf);buf=[];last=-1;
+    if(crc8(f)!==0)log('checksum differs on '+hex(f));
+    if(f[0]===0xC0)onFrame(f,'4302');else log('4302 ← reply '+hex(f));
+  };
+  if(!hooked.has(rx)){hooked.add(rx);rx.addEventListener('characteristicvaluechanged',ev=>piece(bytesOf(ev)))}
+  const numbered=async(bytes,label)=>{
+    const n=Math.ceil(bytes.length/19);
+    for(let k=0;k<n;k++)await send(tx,new Uint8Array([(seq<<4)|(n-1-k),...bytes.subarray(19*k,19*k+19)]),label);
+    seq=(seq+1)%15;
+  };
+  return{
+    send:(bytes,label)=>plain?send(tx,bytes,label):numbered(bytes,label),
+    // Ask for results the numbered way; if the laser stays silent, ask once more the plain way.
+    start:async()=>{await numbered(SYNC,'sync');await new Promise(r=>setTimeout(r,900));if(!heard){log('no answer, trying plain messages');await send(tx,SYNC,'sync (plain)')}},
+  };
+}
 async function attach(){
   bt('busy','Connecting…');
-  const gatt=await dev.gatt.connect(),svc=await gatt.getPrimaryService(SVC);
+  const gatt=await dev.gatt.connect();
+  let svc=null,old=false;
+  try{svc=await gatt.getPrimaryService(SVC)}catch(e){log('usual service not offered ('+e.name+')')}
+  if(!svc)try{svc=await gatt.getPrimaryService(SVC2);old=true;log('older Bosch service found')}catch(e){log('older service not offered ('+e.name+')')}
+  if(!svc){const e=new Error('no known service');e.name='NoService';throw e}
   let chars=[];try{chars=await svc.getCharacteristics()}catch(e){log('list characteristics failed: '+e.message)}
-  let ch=chars.find(c=>c.uuid===CHR);if(!ch)ch=await svc.getCharacteristic(CHR);if(!chars.includes(ch))chars.push(ch);
+  const want=old?TX2:CHR;
+  let ch=chars.find(c=>c.uuid===want);if(!ch)ch=await svc.getCharacteristic(want);if(!chars.includes(ch))chars.push(ch);
+  let rx=null;if(old){rx=chars.find(c=>c.uuid===RX2);if(!rx){rx=await svc.getCharacteristic(RX2);chars.push(rx)}}
+  const lk=old?oldLink(ch,rx):null;
   for(const c of chars){
     const pr=c.properties||{};log('char '+c.uuid.slice(4,8)+(pr.notify?' notify':'')+(pr.indicate?' indicate':'')+(pr.write?' write':'')+(pr.writeWithoutResponse?' writeNoResp':''));
-    if(c!==ch&&!(pr.notify||pr.indicate))continue;
-    if(!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
+    if(old?c!==rx:(c!==ch&&!(pr.notify||pr.indicate)))continue;
+    if(!old&&!hooked.has(c)){hooked.add(c);c.addEventListener('characteristicvaluechanged',onPacket)}
     try{await c.startNotifications();log('listening on '+c.uuid.slice(4,8))}catch(e){log('listen failed on '+c.uuid.slice(4,8)+': '+e.message)}
   }
   await new Promise(r=>setTimeout(r,500));
-  await send(ch,SYNC,'sync');
-  clearInterval(attach.ka);attach.ka=setInterval(()=>{if(dev&&dev.gatt.connected)send(ch,SYNC,'keep-alive')},240000);  // meter sleeps after 5 min idle
-  window.__ch=ch;
+  link=lk||{send:(bytes,label)=>send(ch,bytes,label)};
+  if(old)await lk.start();else await link.send(SYNC,'sync');
+  clearInterval(attach.ka);attach.ka=setInterval(()=>{if(dev&&dev.gatt.connected&&link)link.send(SYNC,'keep-alive')},240000);  // meter sleeps after 5 min idle
+  edgeTold=false;
   bt('on',(dev.name||'Laser')+' connected');
 }
 async function onDisc(){
@@ -1093,18 +1146,26 @@ async function onDisc(){
 const connected=()=>!!(dev&&dev.gatt.connected);
 $('shootBtn').onclick=()=>{connected()?shoot():connectLaser()};
 $('diagCopy').onclick=async()=>{try{await navigator.clipboard.writeText(LOG.join('\n'));toast('Log copied')}catch(e){toast('Copy blocked. Screenshot the log instead.')}};
-$('diagAlt').onclick=()=>{if(!window.__ch||!dev||!dev.gatt.connected){toast('Connect the laser first');return}send(window.__ch,new Uint8Array([0xC0,0x56,0x01,0x00,0x1E]),'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
+$('diagAlt').onclick=()=>{if(!link||!dev||!dev.gatt.connected){toast('Connect the laser first');return}link.send(MEAS,'GLM120C measure');toast('Sent. Tap it again to take a reading.')};
 async function connectLaser(){
   beep();
   if(!navigator.bluetooth){$('btNote').textContent='This browser can’t use Bluetooth. On iPad, open this page in the free Bluefy browser. You can still type measurements here.';showType(false);return}
-  try{
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'GLM'},{namePrefix:'Bosch'},{services:[SVC]}],optionalServices:[SVC]});
-    dev.addEventListener('gattserverdisconnected',onDisc);
-    await attach();$('btNote').textContent='';
-  }catch(e){bt('','Laser off');if(e.name!=='NotFoundError')$('btNote').textContent='Could not connect ('+e.message+'). Turn on the laser’s Bluetooth and close the Bosch app on your phone, then try again.'}
+  let d;
+  try{d=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'GLM'},{namePrefix:'Bosch'},{namePrefix:'PLR'},{services:[SVC]},{services:[SVC2]}],optionalServices:[SVC,SVC2]})}
+  catch(e){bt('','Laser off');if(e.name!=='NotFoundError')$('btNote').textContent='Could not open the laser list ('+e.message+'). Turn on Bluetooth and try again.';return}  // NotFoundError = the list was closed without picking
+  dev=d;link=null;dev.addEventListener('gattserverdisconnected',onDisc);log('picked '+(d.name||'unnamed laser'));
+  try{await attach();$('btNote').textContent=''}
+  catch(e){
+    // Never stay half connected: the laser would show Bluetooth on while the app cannot hear it.
+    log('connect failed: '+e.name+' '+e.message);dev=null;link=null;try{d.gatt.disconnect()}catch(x){}
+    bt('','Laser off');
+    $('btNote').textContent=e.name==='NoService'
+      ?'Found '+(d.name||'the laser')+', but it does not talk the way this app knows yet. Open Menu, Project, tap Copy log and send it to us. You can still type measurements.'
+      :'Could not connect ('+e.message+'). Turn on the laser’s Bluetooth and close the Bosch app on your phone, then try again.';
+  }
 }
 $('connect').onclick=()=>{
-  if(connected())ask('Disconnect '+(dev.name||'the laser')+'?','You can connect again any time.',()=>{const d=dev;dev=null;d.gatt.disconnect();bt('','Laser off')});
+  if(connected())ask('Disconnect '+(dev.name||'the laser')+'?','You can connect again any time.',()=>{const d=dev;dev=null;link=null;d.gatt.disconnect();bt('','Laser off')});
   else connectLaser();
 };
 
@@ -1469,7 +1530,7 @@ function revitJob(){
   for(const it of P.items)fixtures.push({id:it.id,level:codes[it.floor],kind:it.kind,name:KINDS[it.kind][0],label:it.label||'',
     center:pt([it.x,it.y]),rot:rd(it.rot||0),width:rd(it.run),depth:rd(it.w)});
   const levels={};for(const c of Object.values(codes))levels[c]=c==='B'?'BASEMENT FLOOR':/^L[12]$/.test(c)?'T.O F.F LEVEL '+c[1]:c;
-  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v16',project:P.name||'',units:'inches',exported:new Date().toISOString(),
+  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v17',project:P.name||'',units:'inches',exported:new Date().toISOString(),
     floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',walls,joins,openings,rooms:roomsOut,stairs,fixtures};
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
@@ -1490,7 +1551,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 save();renderAll();requestAnimationFrame(()=>{resize();fit()});
 // Keep a copy for when there is no signal in the house. The network copy wins whenever it can be reached.
 if(location.protocol==='https:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__fm={get P(){return P},revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},frame,crc8,revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>
