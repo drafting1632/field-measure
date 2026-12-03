@@ -1,4 +1,4 @@
-"""v16: Send to Revit job file (walls by owner room, merged outside walls, openings, rooms, stairs, fixtures)."""
+"""Send to Revit job file (walls by owner room, merged outside walls, openings, rooms, stairs, fixtures)."""
 import sys, json, os
 from playwright.sync_api import sync_playwright
 from common import PAGE, SHOTS, launch
@@ -43,8 +43,8 @@ with sync_playwright() as p:
     pg.set_input_files("#xLoad", src); pg.wait_for_timeout(150)
     check(pg.evaluate("__fm.P.rooms.length") == 4, "test house opens from a project file")
 
-    j = pg.evaluate("__fm.revitJob()")
-    check(j["format"] == "1632-field-measure-revit" and j["version"] == 2 and j["units"] == "inches", "job file header")
+    j = pg.evaluate("__fm.revitJob(true)")   # the house as shot, before the tidy-up (test_cleanup.py covers the tidy-up)
+    check(j["format"] == "1632-field-measure-revit" and j["version"] == 3 and j["units"] == "inches" and j["intThk"] == 4.5, "job file header")
     check(j["levels"] == {"L1": "T.O F.F LEVEL 1", "L2": "T.O F.F LEVEL 2"}, f"floors map to the template levels {j['levels']}")
     L1 = [w for w in j["walls"] if w["level"] == "L1"]; L2 = [w for w in j["walls"] if w["level"] == "L2"]
     check(len(L1) == 7 and len(L2) == 4, f"7 walls on floor 1, 4 on floor 2 (shared and closet-on-parent walls once) ({len(L1)}, {len(L2)})")
@@ -82,6 +82,21 @@ with sync_playwright() as p:
     fx = {f["kind"]: f for f in j["fixtures"]}
     check(set(fx) == {"toilet", "note"} and fx["note"]["label"] == "Crack in plaster", "fixtures and notes carried")
 
+    # this house closes perfectly, so the tidy-up must leave every wall where it was shot
+    c = pg.evaluate("__fm.revitJob()")
+    cu = c["cleanup"]
+    check(len(c["walls"]) == 11 and cu["merged"] == 0 and cu["squared"] == 0 and not cu["moved"] and not cu["warnings"], f"a house that closes perfectly comes through the tidy-up unchanged ({cu})")
+    def line(w):   # the inside face line: which axis, where, and how far it runs
+        (x1, y1), (x2, y2) = w["face"]
+        return ("V", x1, min(y1, y2), max(y1, y2)) if abs(x1 - x2) < 1e-6 else ("H", y1, min(x1, x2), max(x1, x2))
+    same = 0
+    for w in j["walls"]:
+        o, at, s0, s1 = line(w)
+        same += any(k["level"] == w["level"] and k["out"] == w["out"] and k["role"] == w["role"] and abs(k["thk"] - w["thk"]) < 1e-6
+                    and line(k)[0] == o and abs(line(k)[1] - at) < 1e-6 and line(k)[2] <= s0 + 1e-6 and line(k)[3] >= s1 - 1e-6 for k in c["walls"])
+    check(same == len(j["walls"]), f"every wall keeps its face, side, thickness and role ({same} of {len(j['walls'])})")
+    check({o["id"]: o["wall"] for o in c["openings"]} == {o["id"]: o["wall"] for o in j["openings"]}, "openings stay on their walls")
+
     # basements go below: B, then L1, L2
     pg.evaluate("__fm.addFloor(-1)")
     codes = pg.evaluate("(()=>{const c=__fm.floorCodes();return __fm.P.floors.map(f=>c[f.id])})()")
@@ -91,7 +106,7 @@ with sync_playwright() as p:
     # the button saves the file
     pg.evaluate("document.getElementById('drawer').classList.contains('open')||document.getElementById('menuBtn').click()"); pg.click("[data-tab='proj']"); pg.wait_for_timeout(60); pg.click("#exportBtn")
     check(pg.is_visible("#xRevit") and pg.inner_text("#xRevit").strip() == "Send to Revit", "Export shows Send to Revit")
-    pg.screenshot(path=SHOTS + "/v16-export.png")
+    pg.screenshot(path=SHOTS + "/revit-export.png")
     with pg.expect_download() as dl:
         pg.click("#xRevit")
     d = dl.value; path = os.path.join(SHOTS, d.suggested_filename); d.save_as(path)

@@ -353,7 +353,7 @@ textarea{display:block;width:100%;margin-top:8px;font:inherit;color:inherit;back
       </ul>
     </section>
   </div>
-  <div class="foot">1632 Drafting · Field Measure v19</div>
+  <div class="foot">1632 Drafting · Field Measure v20</div>
 </aside>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
@@ -1558,7 +1558,8 @@ function floorCodes(){
   const k=P.floors.findIndex(f=>!/^Basement/i.test(f.name)),base=k<0?P.floors.length:k,out={};
   P.floors.forEach((f,i)=>{out[f.id]=i<base?'B'+(base-i>1?base-i:''):'L'+(i-base+1)});return out;
 }
-function revitJob(){
+// revitJob() is what Send to Revit saves: the house as shot, then tidied by cleanJob. revitJob(true) skips the tidy-up.
+function revitJob(raw){
   const rd=v=>Math.round(v*1e4)/1e4+0,pt=p=>[rd(p[0]),rd(p[1])],codes=floorCodes();  // +0 turns -0 into 0
   const walls=[],joins=[],openings=[],roomsOut=[],stairs=[],fixtures=[];let nid=1;
   for(const f of P.floors){
@@ -1624,8 +1625,142 @@ function revitJob(){
   for(const it of P.items)fixtures.push({id:it.id,level:codes[it.floor],kind:it.kind,name:KINDS[it.kind][0],label:it.label||'',
     center:pt([it.x,it.y]),rot:rd(it.rot||0),width:rd(it.run),depth:rd(it.w)});
   const levels={};for(const c of Object.values(codes))levels[c]=c==='B'?'BASEMENT FLOOR':/^L[12]$/.test(c)?'T.O F.F LEVEL '+c[1]:c;
-  return{format:'1632-field-measure-revit',version:2,app:'Field Measure v19',project:P.name||'',units:'inches',exported:new Date().toISOString(),
-    floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',walls,joins,openings,rooms:roomsOut,stairs,fixtures};
+  const J={format:'1632-field-measure-revit',version:3,app:'Field Measure v20',project:P.name||'',units:'inches',exported:new Date().toISOString(),
+    floors:P.floors.map(f=>({name:f.name,level:codes[f.id]})),levels,phase:'Existing',intThk:rd(P.intT||4.5),walls,joins,openings,rooms:roomsOut,stairs,fixtures};
+  if(raw)return J;
+  try{return cleanJob(J)}catch(e){J.cleanup={failed:String(e&&e.message||e)};return J}   // never lose the export over the tidy-up
+}
+// A real house never closes perfectly. Rooms shot one at a time land an inch or two apart, so the same wall
+// comes out twice and a hair off square, and Revit refuses walls that overlap. cleanJob takes the job and:
+//   1. squares walls that are under 1 degree off, and lines up faces that sit within 1" (both floors together)
+//   2. merges walls that are really one wall: shot from both sides, exported twice, or end to end
+//   3. gives walls that stack on the floor above or below one position
+//   4. decides interior or exterior from the rooms on each side
+//   5. runs each end to the wall it meets and rebuilds the corner list
+// Angled walls and open sides pass through untouched. What it moved is listed in job.cleanup, and each wall
+// keeps its own note, so the drafter can see it in Revit.
+function cleanJob(J){
+  if(J.cleanup&&!J.cleanup.failed)return J;   // already tidy: a second pass would start nudging faces again
+  const TINT=J.intThk||4.5,SNAP=1,REACH=14,rd=v=>Math.round(v*1e4)/1e4+0,num=id=>parseInt(String(id).replace(/\D/g,''))||0;
+  const sumL=a=>a.reduce((t,o)=>t+o.L,0),maxBy=(a,f)=>a.reduce((m,x)=>f(x)>f(m)?x:m),f2=v=>v.toFixed(2)+'"';
+  const W=[],pass=[],warn=[];
+  for(const w of J.walls){const[[x1,y1],[x2,y2]]=w.face;let ang=Math.atan2(y2-y1,x2-x1)*180/Math.PI%180;if(ang<0)ang+=180;
+    const o={src:w,id:w.id,lv:w.level,t:w.thk,L:Math.hypot(x2-x1,y2-y1)};
+    if(w.role==='line'||o.t<.25){pass.push(w);continue}
+    if(Math.min(ang,180-ang)<1){o.ori='H';o.c=(y1+y2)/2;o.s0=Math.min(x1,x2);o.s1=Math.max(x1,x2);o.n=w.out[1]>0?1:-1}
+    else if(Math.abs(ang-90)<1){o.ori='V';o.c=(x1+x2)/2;o.s0=Math.min(y1,y2);o.s1=Math.max(y1,y2);o.n=w.out[0]>0?1:-1}
+    else{pass.push(w);continue}
+    o.c0=o.c;o.skew=o.ori==='H'?Math.abs(y2-y1):Math.abs(x2-x1);W.push(o)}
+  // 1. face planes: faces looking the same way that line up share one coordinate (the middle one by wall length)
+  for(const ori of'HV')for(const n of[1,-1]){
+    const L=W.filter(o=>o.ori===ori&&o.n===n).sort((a,b)=>a.c-b.c);let grp=[];
+    const close=()=>{if(!grp.length)return;const tot=sumL(grp);let acc=0,med=grp[grp.length-1].c;
+      for(const g of grp){acc+=g.L;if(acc>=tot/2){med=g.c;break}}
+      const p={c:med,w:tot,members:grp};for(const g of grp)g.plane=p;grp=[]};
+    for(const o of L){if(grp.length&&o.c-grp[grp.length-1].c>SNAP)close();grp.push(o)}close()}
+  for(const o of W)o.c=o.plane.c;
+  // 2. groups of walls that are really one wall (same floor)
+  const body=o=>o.n>0?[o.c,o.c+o.t]:[o.c-o.t,o.c],lat=(a,b)=>Math.min(body(a)[1],body(b)[1])-Math.max(body(a)[0],body(b)[0]),lon=(a,b)=>Math.min(a.s1,b.s1)-Math.max(a.s0,b.s0);
+  const par=new Map(W.map(o=>[o,o])),find=a=>{while(par.get(a)!==a){par.set(a,par.get(par.get(a)));a=par.get(a)}return a};
+  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){const a=W[i],b=W[j];if(a.lv!==b.lv||a.ori!==b.ori)continue;
+    const la=lat(a,b),lo=lon(a,b),A=body(a),B=body(b);
+    const sameBody=la>.1&&lo>1,near=la>-2&&lo>1,inLine=Math.abs(A[0]-B[0])<=.6&&Math.abs(A[1]-B[1])<=1.1&&lo>=-REACH&&lo<=REACH;
+    if(sameBody||near||inLine)par.set(find(a),find(b))}
+  const groups=new Map();for(const o of W){const r=find(o);groups.has(r)||groups.set(r,[]);groups.get(r).push(o)}
+  const out=[],names=(p,lv)=>{const m=p.members.filter(o=>o.lv===lv);return[...new Set((m.length?m:p.members).flatMap(o=>o.src.rooms))].sort().join('/')};
+  for(let g of groups.values()){g.sort((a,b)=>num(a.id)-num(b.id));
+    const plus=g.filter(o=>o.n>0),minus=g.filter(o=>o.n<0);let lo,hi,two,how='';
+    if(plus.length&&minus.length&&plus.some(a=>minus.some(b=>lat(a,b)>-2&&lon(a,b)>1))){
+      // shot from both sides: one partition. A gap close to the partition thickness is split evenly; otherwise the side with more wall holds.
+      const pa=maxBy(plus,o=>o.plane.w).plane,pb=maxBy(minus,o=>o.plane.w).plane,gap=pb.c-pa.c,t=TINT;
+      if(Math.abs(gap-t)<=1){lo=(pa.c+pb.c)/2-t/2;how='centred in a '+f2(gap)+' gap'}
+      else if(pa.w>=pb.w){lo=pa.c;how='gap '+f2(gap)+': held the '+names(pa,g[0].lv)+' side'}
+      else{lo=pb.c-t;how='gap '+f2(gap)+': held the '+names(pb,g[0].lv)+' side'}
+      hi=lo+t;two=true}
+    else{let side=plus.length>=minus.length&&plus.length?plus:minus;
+      if(plus.length&&minus.length)side=sumL(plus)>=sumL(minus)?plus:minus;
+      const c=maxBy(side,o=>o.plane.w).plane.c,t=maxBy(side,o=>o.L).t;
+      [lo,hi]=side[0].n>0?[c,c+t]:[c-t,c];two=false;g=[...side,...g.filter(o=>!side.includes(o))]}
+    const spans=g.map(o=>[o.s0,o.s1]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),runs=[spans[0].slice()];
+    for(const[s0,s1]of spans.slice(1)){const r=runs[runs.length-1];if(s0-r[1]<=REACH)r[1]=Math.max(r[1],s1);else runs.push([s0,s1])}
+    for(const[s0,s1]of runs){const m=g.filter(o=>o.s0<s1-.5&&o.s1>s0+.5);if(!m.length)continue;
+      out.push({id:m[0].id,lv:m[0].lv,ori:m[0].ori,lo,hi,s0,s1,members:m,two,how,t:hi-lo,n:two?1:m[0].n})}}
+  // 3. walls that stack on the other floor take one position (the longer one decides)
+  for(const a of out)for(const b of out){if(a.lv===b.lv||a.ori!==b.ori||(a.s1-a.s0)<(b.s1-b.s0))continue;
+    if(Math.abs(a.lo-b.lo)<=.5&&Math.abs(a.hi-b.hi)<=.5&&lon(a,b)>12&&(a.lo!==b.lo||a.hi!==b.hi)){b.lo=a.lo;b.hi=a.hi}}
+  // 4. interior or exterior: is there a room on each side?
+  const inP=(p,v)=>{let c=false;for(let i=0;i<v.length;i++){const a=v[i],b=v[(i-1+v.length)%v.length];
+    if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+  const roomAt=(lv,q)=>{const r=(J.rooms||[]).find(r=>r.level===lv&&r.polygon&&inP(q,r.polygon));return r?r.name:null};
+  const PT=(o,s,c)=>o.ori==='H'?[s,c]:[c,s];
+  const ctr=o=>(o.lo+o.hi)/2,used=new Set(out.map(o=>o.id));let top=Math.max(0,...J.walls.map(w=>num(w.id)));
+  const look=o=>{const at=[];for(let s=o.s0+3;s<o.s1-3+1e-6;s+=6)at.push(s);if(!at.length)at.push((o.s0+o.s1)/2);   // a short stub is looked at once, in the middle
+    return at.map(s=>{const a=roomAt(o.lv,PT(o,s,o.lo-8)),b=roomAt(o.lv,PT(o,s,o.hi+8));return{s,a,b,k:a&&b?'both':a?'lo':b?'hi':'none'}})};
+  const classify=(o,S)=>{const cnt={both:0,lo:0,hi:0,none:0};o.sides=new Set();
+    for(const x of S){cnt[x.k]+=6;x.a&&o.sides.add(x.a);x.b&&o.sides.add(x.b)}
+    const inter=cnt.both>=Math.max(cnt.lo,cnt.hi,1)||(cnt.both>0&&cnt.lo<REACH+6&&cnt.hi<REACH+6);
+    o.role=inter?'interior':'exterior';
+    if(cnt.both>=24&&(cnt.lo>=24||cnt.hi>=24))warn.push(o.lv+' '+o.id+' is partly an inside wall and partly an outside wall');
+    if(o.role==='exterior'&&(cnt.lo||cnt.hi))o.n=cnt.lo>=cnt.hi?1:-1;   // the inside face is on the room side
+    if(!cnt.both&&!cnt.lo&&!cnt.hi){warn.push(o.lv+' '+o.id+' has no room beside it');if(o.members.every(m=>m.src.role==='interior'))o.role='interior'}};
+  for(let i=0;i<out.length;i++){const o=out[i],S=look(o),runs=[];
+    for(const x of S){const r=runs[runs.length-1];if(r&&r.k===x.k){r.e=x.s;r.n++}else runs.push({k:x.k,s:x.s,e:x.s,n:1})}
+    // stretches of 2' or more with the same rooms beside them; a wall that is a partition for one stretch and an
+    // outside wall for the next (the inside wall of an L-shaped house) is cut where they change, at the wall that meets it
+    const strong=runs.filter(r=>r.k!=='none'&&r.n>=4).reduce((a,r)=>{const p=a[a.length-1];if(p&&p.k===r.k)p.e=r.e;else a.push({...r});return a},[]);
+    if(strong.length<2){classify(o,S);continue}
+    const ends=[o.s0];
+    for(let k=1;k<strong.length;k++){const lo=strong[k-1].e,hi=strong[k].s,mid=(lo+hi)/2;let best=null;
+      for(const b of out){if(b.lv!==o.lv||b.ori===o.ori||ctr(b)<lo-9||ctr(b)>hi+9||b.s1<o.lo-REACH||b.s0>o.hi+REACH)continue;
+        if(!best||Math.abs(ctr(b)-mid)<Math.abs(ctr(best)-mid))best=b}
+      ends.push(best?ctr(best):mid)}
+    ends.push(o.s1);used.delete(o.id);
+    const pieces=strong.map((r,k)=>{const s0=ends[k],s1=ends[k+1];let m=o.members.filter(x=>x.s0<s1-.5&&x.s1>s0+.5);if(!m.length)m=o.members;
+      const p={...o,s0,s1,members:m};
+      if(r.k!=='both'||!o.two){   // not a partition shot from both sides: this stretch takes the face and thickness of its own longest wall
+        const n=r.k==='lo'?1:r.k==='hi'?-1:o.n,f=m.filter(x=>x.n===n);
+        if(f.length){const mm=maxBy(f,x=>x.L);p.lo=n>0?mm.c:mm.c-mm.t;p.hi=p.lo+mm.t;p.t=mm.t}
+        p.n=n;if(r.k!=='both'){p.two=false;p.how=''}}
+      const free=m.find(x=>!used.has(x.id));p.id=free?free.id:'W'+(++top);used.add(p.id);
+      classify(p,look(p));return p});
+    out.splice(i,1,...pieces);i+=pieces.length-1}
+  // 5. ends: run each end to the wall it meets (a T) or to the corner
+  const T=[];
+  for(const a of out)for(const end of[0,1]){const e=end?a.s1:a.s0;let best=null;
+    for(const b of out){if(b.lv!==a.lv||b.ori===a.ori||ctr(a)<b.s0-REACH||ctr(a)>b.s1+REACH)continue;
+      const d=ctr(b)-e;if(Math.abs(d)>REACH)continue;
+      if(!best||(end?d>best[1]:d<best[1]))best=[b,d]}
+    if(best)T.push([a,end,best[0]])}
+  for(const[a,end,b]of T){if(end)a.s1=ctr(b);else a.s0=ctr(b)}
+  const meets=(b,e)=>{const x=T.find(t=>t[0]===b&&t[1]===e);return x?x[2]:null},joins=[],has=(p,q)=>joins.some(j=>(j.a===p&&j.b===q)||(j.a===q&&j.b===p));
+  for(const[a,,b]of T)for(const be of[0,1])if(meets(b,be)===a&&!has(a.id,b.id)){const at=PT(a,ctr(b),ctr(a));joins.push({a:a.id,b:b.id,at:[rd(at[0]),rd(at[1])]})}
+  // 6. the cleaned job
+  const owner={},newW=[],moved=[];
+  for(const o of[...out].sort((a,b)=>a.lv<b.lv?-1:a.lv>b.lv?1:num(a.id)-num(b.id))){
+    const fc=o.n>0?o.lo:o.hi,f0=PT(o,o.s0,fc),f1=PT(o,o.s1,fc),hs=o.members.map(m=>m.src.height).filter(h=>h!=null),notes=[];
+    for(const m of o.members){(owner[m.id]=owner[m.id]||[]).push(o);
+      let nf=m.n>0?o.lo:o.hi;if(o.role==='exterior'&&!o.two)nf=fc;
+      const grow=(nf-m.c0)*m.n,rm=m.src.rooms.join('/');   // + means that room got bigger
+      if(Math.abs(grow)>=.25)moved.push({level:o.lv,room:rm,wall:o.id,by:rd(grow)});
+      if(Math.abs(grow)>=.5)notes.push(rm+' face '+(grow>0?'out ':'in ')+f2(Math.abs(grow)))}
+    newW.push({id:o.id,level:o.lv,face:[[rd(f0[0]),rd(f0[1])],[rd(f1[0]),rd(f1[1])]],out:o.ori==='H'?[0,o.n]:[o.n,0],thk:rd(o.t),role:o.role,shared:false,
+      assumed:sumL(o.members.filter(m=>m.src.assumed))>.5*sumL(o.members),calc:o.members.some(m=>!!m.src.calc),
+      rooms:o.sides.size?[...o.sides].sort():[...new Set(o.members.flatMap(m=>m.src.rooms))].sort(),
+      height:hs.length?Math.max(...hs):null,merged:o.members.map(m=>m.id),cleanup:notes.join('; '),how:o.how})}
+  const ops=[],span={};let rehosted=0;
+  for(const op of J.openings||[]){const c=owner[op.wall];if(!c){ops.push(op);continue}
+    const s=c[0].ori==='H'?op.center[0]:op.center[1],off=o=>o.s0<=s&&s<=o.s1?0:Math.min(Math.abs(s-o.s0),Math.abs(s-o.s1));
+    const h=c.reduce((m,x)=>off(x)<off(m)?x:m),q={...op};
+    if(h.id!==op.wall){q.wall=h.id;rehosted++}
+    if(s-op.width/2<h.s0||s+op.width/2>h.s1)warn.push('The '+op.type+' in '+op.room+' runs past the end of its wall');
+    for(const p of span[h.id]||[])if(Math.abs(p.s-s)<(p.w+op.width)/2)warn.push('Two openings overlap: '+p.room+' and '+op.room);
+    (span[h.id]=span[h.id]||[]).push({s,w:op.width,room:op.room});ops.push(q)}
+  // corners that touch an angled wall keep the app's own join, pointed at the cleaned wall
+  const keep=new Set(pass.map(w=>w.id)),to=(id,at)=>{if(keep.has(id))return id;const c=owner[id];if(!c)return null;
+    const s=c[0].ori==='H'?at[0]:at[1],off=o=>o.s0<=s&&s<=o.s1?0:Math.min(Math.abs(s-o.s0),Math.abs(s-o.s1));return c.reduce((m,x)=>off(x)<off(m)?x:m).id};
+  for(const j of J.joins||[]){if(!keep.has(j.a)&&!keep.has(j.b))continue;const a=to(j.a,j.at),b=to(j.b,j.at);if(a&&b&&a!==b&&!has(a,b))joins.push({a,b,at:j.at})}
+  return{...J,walls:[...newW,...pass],joins,openings:ops,cleanup:{walls:[J.walls.length,newW.length+pass.length],squared:W.filter(o=>o.skew>.01).length,
+    merged:newW.filter(w=>w.merged.length>1).length,rehosted,moved,warnings:warn}};
 }
 const fname=ext=>((P.name||'field-measure').replace(/[^\w\- ]+/g,'').trim()||'field-measure')+ext;
 async function deliver(name,data,type){
@@ -1645,7 +1780,7 @@ $('xLoad').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d
 save();renderAll();requestAnimationFrame(()=>{resize();fit()});
 // Keep a copy for when there is no signal in the house. The network copy wins whenever it can be reached.
 if(location.protocol==='https:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__fm={get P(){return P},kindOf,get REGION(){return REGION},frame,crc8,revitJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
+window.__fm={get P(){return P},kindOf,get REGION(){return REGION},frame,crc8,revitJob,cleanJob,floorCodes,planSheet,summary,index,openProject,createProject,itemsOn,get dimHits(){return dimHits},rooms,stairsOn,goFloor,addFloor,floorName,get labelHits(){return labelHits},allWalls,prims,snapRoom,thkOf,reading,parsePacket,parseLen,fmt,dxf,csv,geom,wallsW,sc,toW,add,get V(){return V}};
 }
 </script>
 </body>

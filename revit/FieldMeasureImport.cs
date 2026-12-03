@@ -5,13 +5,20 @@
 //   using (var tg = new TransactionGroup(doc, "Field Measure import")) {   // one undo removes the whole import
 //     tg.Start();
 //     using (var t = new Transaction(doc, "Field Measure import")) { t.Start(); rep = FMImport.Build(doc, job, opt); t.Commit(); }
-//     var st = FMImport.BuildStairs(doc, job, opt);   // NO transaction open: stairs need their own edit scope
+//     var st = FMImport.BuildStairs(doc, job, opt, notes);   // NO transaction open: stairs need their own edit scope
 //     tg.Assimilate();
 //   }
 //
 // Build: walls by the measured inside face (location line Finish Face: Interior), corner joins, doors, windows,
-// cased openings, room separation lines, fixtures, rooms and room tags. Walls the app copied instead of measured
-// get a Comments note so they can be rechecked. It never saves the model.
+// cased openings, room separation lines, fixtures, rooms and room tags. Walls the app copied instead of measured,
+// and walls the app's tidy-up moved or merged, get a Comments note so they can be rechecked. It never saves the model.
+//
+// Placement: the template's sheet views are cropped around one zone of the model. By default the whole house is
+// moved into that zone (opt.place = "sheets"), so the plans, elevations and sections on the sheets show it whole.
+// opt.place = "origin" keeps the app's own origin; opt.place = [x, y] is a move in inches.
+//
+// Existing stairs are built as shot: when a stair is narrower, shallower or steeper than the template's stair types
+// allow, the type "Existing Stair - Field Measure" is made from the closest one with its limits relaxed.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,7 +34,8 @@ public static class FMImport
     static string S(JToken o, string k, string d) { var t = o?[k]; return t == null || t.Type == JTokenType.Null ? d : (string)t; }
     static double? D(JToken o, string k) { var t = o?[k]; return t == null || t.Type == JTokenType.Null ? (double?)null : (double)t; }
     static bool B(JToken o, string k) { var t = o?[k]; return t != null && t.Type == JTokenType.Boolean && (bool)t; }
-    static XYZ P2(JToken t, double z) { return new XYZ((double)t[0] * IN, (double)t[1] * IN, z); }
+    static XYZ OFF = XYZ.Zero;   // where the app's origin lands in the model, set by Place()
+    static XYZ P2(JToken t, double z) { return new XYZ((double)t[0] * IN + OFF.X, (double)t[1] * IN + OFF.Y, z); }
     static XYZ V2(JToken t) { return new XYZ((double)t[0], (double)t[1], 0).Normalize(); }
     static double Dist2(XYZ a, XYZ b) { return Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)); }
     public static string Fmt(double inch)
@@ -36,6 +44,10 @@ public static class FMImport
         if (f == 0) return i + "\"";
         while (f % 2 == 0) { f /= 2; dd /= 2; }
         return (i > 0 ? i + " " : "") + f + "/" + dd + "\"";
+    }
+    static string FtIn(double inch)
+    {
+        int n = (int)Math.Round(Math.Abs(inch)); return (n / 12) + "'-" + (n % 12) + "\"";
     }
     static XYZ Inter(XYZ p1, XYZ p2, XYZ q1, XYZ q2)
     {
@@ -79,6 +91,102 @@ public static class FMImport
             if (byName.ContainsKey(n)) lv[kv.Key] = byName[n];
         }
         return lv;
+    }
+
+    // One cropped view's limit on the move along X or Y: the house (h0..h1 on that axis) has to stay between a and b
+    // measured along dir from the crop's origin. Returns false when dir is not along X or Y (a rotated view).
+    static bool Limit(XYZ dir, XYZ org, double a, double b, double[] hx, double[] hy, out int k, out double lo, out double hi)
+    {
+        k = Math.Abs(dir.X) > 0.999 ? 0 : Math.Abs(dir.Y) > 0.999 ? 1 : -1; lo = -1e9; hi = 1e9;
+        if (k < 0) return false;
+        double s = k == 0 ? dir.X : dir.Y, o = k == 0 ? org.X : org.Y; var h = k == 0 ? hx : hy;
+        if (s > 0) { lo = a + o - h[0]; hi = b + o - h[1]; } else { lo = o - b - h[0]; hi = o - a - h[1]; }
+        return true;
+    }
+    // Where the house goes. Built at the app's own origin it lands partly outside the template's cropped sheet views
+    // and prints cut off, so by default it is moved to the middle of the zone that every cropped plan, elevation and
+    // section on a sheet can show. Sets OFF (feet) and returns it.
+    public static XYZ Place(Document d, JObject job, JObject opt, List<string> notes)
+    {
+        OFF = XYZ.Zero;
+        var pl = opt?["place"];
+        if (pl != null && pl.Type == JTokenType.Array) { OFF = new XYZ((double)pl[0] * IN, (double)pl[1] * IN, 0); return OFF; }
+        if (pl != null && pl.Type == JTokenType.String && (string)pl == "origin") return OFF;
+        double[] hx = { 1e9, -1e9 }, hy = { 1e9, -1e9 };
+        foreach (JObject w in job["walls"] ?? new JArray())
+        {
+            var o = V2(w["out"]); double thk = D(w, "thk") ?? 0;
+            foreach (var f in w["face"]) foreach (var t in new[] { 0.0, thk })
+            {
+                double x = ((double)f[0] + o.X * t) * IN, y = ((double)f[1] + o.Y * t) * IN;
+                hx[0] = Math.Min(hx[0], x); hx[1] = Math.Max(hx[1], x); hy[0] = Math.Min(hy[0], y); hy[1] = Math.Max(hy[1], y);
+            }
+        }
+        if (hx[0] > hx[1]) return OFF;
+        var onSheet = new HashSet<ElementId>(new FilteredElementCollector(d).OfClass(typeof(Viewport)).Cast<Viewport>().Select(v => v.ViewId));
+        // every cropped view allows a range of moves along X and along Y; all = every view, plans = floor plans only,
+        // cut = where the sections on sheets still cut through the house (a wish, not a must)
+        double[] allLo = { -1e9, -1e9 }, allHi = { 1e9, 1e9 }, planLo = { -1e9, -1e9 }, planHi = { 1e9, 1e9 }, cutLo = { -1e9, -1e9 }, cutHi = { 1e9, 1e9 };
+        double m = 1.0, inHouse = 3.0; int used = 0;
+        foreach (var v in new FilteredElementCollector(d).OfClass(typeof(View)).Cast<View>())
+        {
+            if (v.IsTemplate || !onSheet.Contains(v.Id) || !v.CropBoxActive) continue;
+            bool plan = v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.CeilingPlan || v.ViewType == ViewType.EngineeringPlan || v.ViewType == ViewType.AreaPlan;
+            bool elev = v.ViewType == ViewType.Elevation, sect = v.ViewType == ViewType.Section;
+            if (!plan && !elev && !sect) continue;
+            BoundingBoxXYZ cb; try { cb = v.CropBox; } catch { continue; }
+            if (cb == null) continue;
+            var t = cb.Transform; int k; double lo, hi; bool any = false;
+            // across the view: the house stays 1' inside the crop's left and right edges
+            if (Limit(t.BasisX, t.Origin, cb.Min.X + m, cb.Max.X - m, hx, hy, out k, out lo, out hi))
+            {
+                any = true; allLo[k] = Math.Max(allLo[k], lo); allHi[k] = Math.Min(allHi[k], hi);
+                if (plan) { planLo[k] = Math.Max(planLo[k], lo); planHi[k] = Math.Min(planHi[k], hi); }
+            }
+            if (plan)
+            {
+                if (Limit(t.BasisY, t.Origin, cb.Min.Y + m, cb.Max.Y - m, hx, hy, out k, out lo, out hi))
+                { any = true; allLo[k] = Math.Max(allLo[k], lo); allHi[k] = Math.Min(allHi[k], hi); planLo[k] = Math.Max(planLo[k], lo); planHi[k] = Math.Min(planHi[k], hi); }
+            }
+            else if (elev)
+            {
+                // in depth: the whole house in front of the elevation's cut plane (crop Max.Z), and inside the far clip when it is on
+                var fc = v.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING); bool far = fc != null && fc.AsInteger() != 0;
+                if (Limit(t.BasisZ, t.Origin, far ? cb.Min.Z : -1e8, cb.Max.Z - m, hx, hy, out k, out lo, out hi))
+                { any = true; allLo[k] = Math.Max(allLo[k], lo); allHi[k] = Math.Min(allHi[k], hi); }
+            }
+            else
+            {
+                // a section should still cut through the house, at least 3' in from either side
+                double h0, h1;
+                if (Limit(t.BasisZ, t.Origin, 0, 0, hx, hy, out k, out lo, out hi))
+                {
+                    var h = k == 0 ? hx : hy; double s = k == 0 ? t.BasisZ.X : t.BasisZ.Y, o = k == 0 ? t.Origin.X : t.Origin.Y, zc = cb.Max.Z;
+                    if (s > 0) { h0 = zc + inHouse + o - h[1]; h1 = zc - inHouse + o - h[0]; } else { h0 = o - h[1] - zc + inHouse; h1 = o - h[0] - zc - inHouse; }
+                    if (h0 <= h1) { cutLo[k] = Math.Max(cutLo[k], h0); cutHi[k] = Math.Min(cutHi[k], h1); }
+                }
+            }
+            if (any) used++;
+        }
+        var mv = new double[2]; var tight = new List<string>();
+        for (int k = 0; k < 2; k++)
+        {
+            double a = allLo[k], b = allHi[k];
+            if (a > b) { a = planLo[k]; b = planHi[k]; tight.Add(k == 0 ? "east-west" : "north-south"); }
+            if (a <= b && cutLo[k] <= cutHi[k]) { double ca = Math.Max(a, cutLo[k]), cb2 = Math.Min(b, cutHi[k]); if (ca <= cb2) { a = ca; b = cb2; } }
+            double mid = a < -1e7 && b > 1e7 ? 0 : a < -1e7 ? Math.Min(0, b) : b > 1e7 ? Math.Max(0, a) : (a + b) / 2;
+            double whole = Math.Round(mid);                           // a whole foot when that still fits
+            mv[k] = a <= b && whole >= a && whole <= b ? whole : Math.Round(mid * 12) / 12;
+        }
+        OFF = new XYZ(mv[0], mv[1], 0);
+        if (notes != null && used > 0)
+        {
+            if (Math.Abs(mv[0]) > 1e-9 || Math.Abs(mv[1]) > 1e-9)
+                notes.Add("House placed " + FtIn(mv[0] * 12) + (mv[0] >= 0 ? " east" : " west") + " and " + FtIn(mv[1] * 12) + (mv[1] >= 0 ? " north" : " south")
+                    + " of the app's origin, in the middle of the zone the template's " + used + " cropped sheet views show.");
+            if (tight.Count > 0) notes.Add("The house is larger than the template's sheet views allow " + string.Join(" and ", tight) + ": it is centred on the floor plans, and some elevation or section crops need widening.");
+        }
+        return OFF;
     }
 
     static WallType PickWallType(Dictionary<string, WallType> wt, string role, double thk, JObject opt)
@@ -184,6 +292,21 @@ public static class FMImport
         if (S(job, "format", "") != "1632-field-measure-revit") throw new Exception("Not a Field Measure job file");
         var notes = new List<string>(); var newTypes = new List<string>(); var temp = new List<ElementId>();
         var phase = PhaseOf(d, job, opt);
+        var placed = Place(d, job, opt, notes);
+        // what the app's tidy-up did to the walls as shot (v20 on); older jobs come as shot
+        var tidy = job["cleanup"] as JObject;
+        if (tidy == null) notes.Add("This job was exported before Field Measure v20: its walls are as shot, not tidied. If walls overlap or will not join, export it again from the app.");
+        else if (tidy["failed"] != null) notes.Add("The app could not tidy this job (" + (string)tidy["failed"] + "): its walls are as shot and may overlap.");
+        else
+        {
+            var wc = tidy["walls"] as JArray; var mvd = tidy["moved"] as JArray ?? new JArray();
+            string line = "App tidy-up: " + (wc != null && wc.Count == 2 ? (int)wc[0] + " walls as shot became " + (int)wc[1] : "walls tidied")
+                + " (" + (int)(D(tidy, "merged") ?? 0) + " merged, " + (int)(D(tidy, "squared") ?? 0) + " squared).";
+            if (mvd.Count > 0) line += " Room faces moved 1/4\" or more (+ = the room got bigger): "
+                + string.Join(", ", mvd.Select(x => S(x, "level", "") + " " + S(x, "room", "") + " " + ((D(x, "by") ?? 0) >= 0 ? "+" : "-") + Fmt(Math.Abs(D(x, "by") ?? 0)))) + ".";
+            notes.Add(line);
+            foreach (var x in tidy["warnings"] as JArray ?? new JArray()) notes.Add("Tidy-up: " + (string)x + ".");
+        }
         var levelsByName = new FilteredElementCollector(d).OfClass(typeof(Level)).Cast<Level>().GroupBy(l => l.Name).ToDictionary(g => g.Key, g => g.First());
         var lv = Levels(d, job, opt);
         Func<string, Level> L = code => { if (!lv.ContainsKey(code)) throw new Exception("No Revit level for floor " + code + " (add it to opt.levels)"); return lv[code]; };
@@ -238,7 +361,11 @@ public static class FMImport
             { wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE).Set(levelsByName[tn].Id); noCeil.Add(tn); }
             string cm = B(w, "assumed") ? "Field Measure: copied from the opposite wall, not shot. Recheck."
                       : B(w, "calc") ? "Field Measure: closing wall worked out by the app, not shot. Recheck." : null;
-            if (cm != null) { wall.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(cm); assumed++; }
+            if (cm != null) assumed++;
+            // what the tidy-up did to this wall: which side held, which room's face moved and by how much
+            var td = new[] { S(w, "how", ""), S(w, "cleanup", "") }.Where(x => x.Length > 0).ToList();
+            if (td.Count > 0) cm = (cm == null ? "" : cm + " ") + "Field Measure tidy-up: " + string.Join("; ", td) + ".";
+            if (cm != null) wall.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(cm);
             walls[id] = wall;
         }
         d.Regenerate();
@@ -392,6 +519,9 @@ public static class FMImport
             else
             {
                 fi = d.Create.NewFamilyInstance(c, sym, lev, StructuralType.NonStructural);
+                // Revit reads the point's height as an offset from the level, which lifted these a full floor height: put them on the floor
+                var ep = fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM) ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
+                if (ep != null && !ep.IsReadOnly && ep.StorageType == StorageType.Double && Math.Abs(ep.AsDouble()) > 1e-6) ep.Set(0);
                 if (kind == "counter") { var lp = fi.LookupParameter("Length"); if (lp != null && !lp.IsReadOnly) lp.Set(wIn * IN); }
                 // template families sit with their back toward +Y at 0 degrees (same rule as the ADU kit)
                 double deg = rot + 180;
@@ -444,57 +574,85 @@ public static class FMImport
             }
         }
         foreach (var id in temp) d.Delete(id);
-        return new Dictionary<string, object> { { "project", S(job, "project", "") }, { "walls", wallRep }, { "openings", opRep }, { "fixtures", fxRep },
+        return new Dictionary<string, object> { { "project", S(job, "project", "") }, { "placedIn", new[] { Math.Round(placed.X * 12, 2), Math.Round(placed.Y * 12, 2) } }, { "walls", wallRep }, { "openings", opRep }, { "fixtures", fxRep },
             { "rooms", roomRep }, { "newTypes", newTypes }, { "notes", notes } };
     }
 
     // Stairs need their own edit scope: call with NO transaction open (inside the import's TransactionGroup).
+    // A stair that cannot be built adds a note and the import carries on.
     public static List<object> BuildStairs(Document d, JObject job, JObject opt, List<string> notes)
     {
-        opt = opt ?? new JObject();
+        opt = opt ?? new JObject(); notes = notes ?? new List<string>();
         var rep = new List<object>(); var phase = PhaseOf(d, job, opt); var lv = Levels(d, job, opt);
+        Place(d, job, opt, null);
         var types = new FilteredElementCollector(d).OfClass(typeof(StairsType)).Cast<StairsType>().ToList();
         Func<StairsType, double> maxR = t => t.get_Parameter(BuiltInParameter.STAIRS_ATTR_MAX_RISER_HEIGHT)?.AsDouble() ?? 0;
+        Func<double, double> down16 = ft => Math.Floor(ft * 12 * 16 + 1e-6) / 16 / 12, up16 = ft => Math.Ceiling(ft * 12 * 16 - 1e-6) / 16 / 12;
         foreach (JObject s in job["stairs"] ?? new JArray())
         {
             string name = S(s, "name", "Stair"), lc = S(s, "level", "L1"), tc = S(s, "top", null);
             if (tc == null || !lv.ContainsKey(lc) || !lv.ContainsKey(tc)) { notes.Add(name + ": no floor above it in Revit, not built"); continue; }
-            var bl = lv[lc]; var tl = lv[tc];
-            int risers = (int)(D(s, "risers") ?? 14); double runIn = D(s, "run") ?? 130, wIn = D(s, "width") ?? 36, tread = runIn / Math.Max(1, risers - 1);
-            double need = (tl.ProjectElevation - bl.ProjectElevation) / risers;
-            var stype = types.FirstOrDefault(t => t.Name == S(opt, "stairType", ""))
-                     ?? types.Where(t => maxR(t) >= need - 1e-6).OrderBy(maxR).FirstOrDefault()
-                     ?? types.OrderByDescending(maxR).First();
-            var dir = V2(s["dir"]); var c = P2(s["center"], bl.ProjectElevation); var p0 = c - dir * (runIn * IN / 2);
-            ElementId sid; string treadNote = "";
-            using (var ses = new StairsEditScope(d, "Field Measure stair"))
+            try
             {
-                sid = ses.Start(bl.Id, tl.Id);
-                using (var tr = new Transaction(d, "Field Measure stair run"))
+                var bl = lv[lc]; var tl = lv[tc];
+                int risers = (int)(D(s, "risers") ?? 14); double runIn = D(s, "run") ?? 130, wIn = D(s, "width") ?? 36, tread = runIn / Math.Max(1, risers - 1);
+                double need = (tl.ProjectElevation - bl.ProjectElevation) / risers;
+                var stype = types.FirstOrDefault(t => t.Name == S(opt, "stairType", ""))
+                         ?? types.Where(t => maxR(t) >= need - 1e-6).OrderBy(maxR).FirstOrDefault()
+                         ?? types.OrderByDescending(maxR).First();
+                // An existing stair is drawn as it was built. Revit refuses a run narrower, shallower or steeper than its
+                // type allows, so such a stair gets its own type: a copy of the closest one with those limits relaxed.
+                string typeNote = ""; double eps = 1e-6;
+                if (tread * IN < stype.MinTreadDepth - eps || wIn * IN < stype.MinRunWidth - eps || need > maxR(stype) + eps)
                 {
-                    var fo = tr.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new RvtMcp.Plugin.SafeFailuresPreprocessor()); tr.SetFailureHandlingOptions(fo);
-                    tr.Start();
-                    var st = (Stairs)d.GetElement(sid); st.ChangeTypeId(stype.Id); st.DesiredRisersNumber = risers;
-                    try { st.ActualTreadDepth = tread * IN; } catch (Exception ex) { treadNote = "tread kept at the type's " + Fmt(st.ActualTreadDepth * 12) + " (" + ex.Message + ")"; }
-                    d.Regenerate();
-                    double len = (risers - 1) * st.ActualTreadDepth;
-                    var sr = StairsRun.CreateStraightRun(d, sid, Line.CreateBound(p0, p0 + dir * len), StairsRunJustification.Center);
-                    sr.ActualRunWidth = wIn * IN;
-                    tr.Commit();
+                    string en = S(opt, "existingStairType", "Existing Stair - Field Measure");
+                    using (var t = new Transaction(d, "Field Measure stair type"))
+                    {
+                        var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new RvtMcp.Plugin.SafeFailuresPreprocessor()); t.SetFailureHandlingOptions(fo);
+                        t.Start();
+                        var et = types.FirstOrDefault(x => x.Name == en);
+                        if (et == null) { et = (StairsType)stype.Duplicate(en); types.Add(et); }
+                        var why = new List<string>();
+                        if (tread * IN < et.MinTreadDepth - eps) { why.Add("tread " + Fmt(tread) + " under the type's " + Fmt(stype.MinTreadDepth * 12)); et.MinTreadDepth = down16(tread * IN); }
+                        if (wIn * IN < et.MinRunWidth - eps) { why.Add("width " + Fmt(wIn) + " under the type's " + Fmt(stype.MinRunWidth * 12)); et.MinRunWidth = down16(wIn * IN); }
+                        if (need > maxR(et) + eps) { why.Add("riser " + Fmt(need * 12) + " over the type's " + Fmt(maxR(stype) * 12)); et.get_Parameter(BuiltInParameter.STAIRS_ATTR_MAX_RISER_HEIGHT)?.Set(up16(need)); }
+                        t.Commit();
+                        typeNote = "existing stair type, made from " + stype.Name + (why.Count > 0 ? " (" + string.Join(", ", why) + ")" : "");
+                        stype = et;
+                    }
                 }
-                ses.Commit(new RvtMcp.Plugin.SafeFailuresPreprocessor());
+                var dir = V2(s["dir"]); var c = P2(s["center"], bl.ProjectElevation); var p0 = c - dir * (runIn * IN / 2);
+                ElementId sid; string treadNote = "";
+                using (var ses = new StairsEditScope(d, "Field Measure stair"))
+                {
+                    sid = ses.Start(bl.Id, tl.Id);
+                    using (var tr = new Transaction(d, "Field Measure stair run"))
+                    {
+                        var fo = tr.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new RvtMcp.Plugin.SafeFailuresPreprocessor()); tr.SetFailureHandlingOptions(fo);
+                        tr.Start();
+                        var st = (Stairs)d.GetElement(sid); st.ChangeTypeId(stype.Id); st.DesiredRisersNumber = risers;
+                        try { st.ActualTreadDepth = tread * IN; } catch (Exception ex) { treadNote = "tread kept at the type's " + Fmt(st.ActualTreadDepth * 12) + " (" + ex.Message + ")"; }
+                        d.Regenerate();
+                        double len = (risers - 1) * st.ActualTreadDepth;
+                        var sr = StairsRun.CreateStraightRun(d, sid, Line.CreateBound(p0, p0 + dir * len), StairsRunJustification.Center);
+                        sr.ActualRunWidth = wIn * IN;
+                        tr.Commit();
+                    }
+                    ses.Commit(new RvtMcp.Plugin.SafeFailuresPreprocessor());
+                }
+                using (var t = new Transaction(d, "Field Measure stair phase"))
+                {
+                    var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new RvtMcp.Plugin.SafeFailuresPreprocessor()); t.SetFailureHandlingOptions(fo);
+                    t.Start();
+                    var st = (Stairs)d.GetElement(sid);
+                    st.get_Parameter(BuiltInParameter.PHASE_CREATED)?.Set(phase.Id);
+                    foreach (var rid in st.GetAssociatedRailings()) d.GetElement(rid).get_Parameter(BuiltInParameter.PHASE_CREATED)?.Set(phase.Id);
+                    t.Commit();
+                    rep.Add(new { name, revit = sid.Value, type = stype.Name, risers = st.ActualRisersNumber, riser = Fmt(st.ActualRiserHeight * 12),
+                        tread = Fmt(st.ActualTreadDepth * 12), shotTread = Fmt(tread), width = Fmt(wIn), note = string.Join("; ", new[] { typeNote, treadNote }.Where(x => x.Length > 0)) });
+                }
             }
-            using (var t = new Transaction(d, "Field Measure stair phase"))
-            {
-                var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new RvtMcp.Plugin.SafeFailuresPreprocessor()); t.SetFailureHandlingOptions(fo);
-                t.Start();
-                var st = (Stairs)d.GetElement(sid);
-                st.get_Parameter(BuiltInParameter.PHASE_CREATED)?.Set(phase.Id);
-                foreach (var rid in st.GetAssociatedRailings()) d.GetElement(rid).get_Parameter(BuiltInParameter.PHASE_CREATED)?.Set(phase.Id);
-                t.Commit();
-                rep.Add(new { name, revit = sid.Value, type = stype.Name, risers = st.ActualRisersNumber, riser = Fmt(st.ActualRiserHeight * 12),
-                    tread = Fmt(st.ActualTreadDepth * 12), shotTread = Fmt(tread), width = Fmt(wIn), note = treadNote });
-            }
+            catch (Exception ex) { notes.Add(name + " could not be built: " + ex.Message + " Draw it by hand from the app's plan."); }
         }
         return rep;
     }

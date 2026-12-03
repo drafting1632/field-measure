@@ -7,7 +7,7 @@ controls it.
 
 - Live: https://drafting1632.github.io/field-measure/ (GitHub Pages, `main`, repo root)
 - Opened in the **Bluefy** browser on the iPad. Safari has no Web Bluetooth.
-- Current version: **v19**. The version is the text `Field Measure vN` in the menu footer.
+- Current version: **v20**. The version is the text `Field Measure vN` in the menu footer.
 
 ## Working with the owner
 
@@ -42,7 +42,7 @@ There is no separate metric build. `REGION` (`us` or `ar`) is a setting of the d
 ## Release steps
 
 1. Change `index.html`. Bump `Field Measure vN` in the footer.
-2. `python tests/run_all.py` (needs `pip install playwright` and Chrome; set `CHROME` to its path if it is not found). All checks must pass. Add checks for anything new.
+2. `python tests/run_all.py` (needs `pip install playwright` and Chrome; set `CHROME` to its path if it is not found). On Windows set `PYTHONUTF8=1` first, or two tests stop on a print the console cannot show. All checks must pass. Add checks for anything new.
 3. Look at the screenshots the tests save (path printed by `tests/common.py`: the temp folder, `fm-shots`). Layout bugs do not show up in assertions.
 4. Commit and push to `main`. Pages redeploys in about a minute.
 5. Tell the owner to open `...?v=N` so Bluefy does not show the cached copy.
@@ -91,12 +91,14 @@ connected. Wall fill is `#d3d3d3`.
 
 Photos (camera from "+ Photo"), offline reopen in airplane mode, the plan sheet
 share sheet, the in-app Shoot button, stairs and floors, how stacked floors
-land in Revit from DXF, and the Send to Revit share sheet (v16).
+land in Revit from DXF, the Send to Revit share sheet (v16), and the v20
+tidy-up running on the iPad itself (it was run in desktop Chrome on a job the
+iPad exported).
 
-## Send to Revit (built in v16)
+## Send to Revit (built in v16, tidy-up added in v20)
 
 Export, Send to Revit saves `<project> - Send to Revit.json` (`revitJob()`):
-format `1632-field-measure-revit`, version 2, world inches. It holds `floors`
+format `1632-field-measure-revit`, version 3, world inches. It holds `floors`
 and `levels` (basements B, B2..; then L1, L2..; L1/L2 map to `T.O F.F LEVEL 1/2`,
 B to `BASEMENT FLOOR`), `walls` (measured inside face of the owner room, `out`
 = the side it grows to, `thk`, `role` exterior/interior/line, `assumed`, `calc`),
@@ -104,7 +106,37 @@ B to `BASEMENT FLOOR`), `walls` (measured inside face of the owner room, `out`
 sill, kind swing/window/cased, hinge, swingInto, roomSide), `rooms` (point
 inside and outside any closet, polygon, net area, ceiling, note), `stairs` and
 `fixtures`. Collinear outside walls of neighbouring rooms are merged into one
-wall so partitions meet them as a T. `tests/test_revit.py` checks all of it.
+wall so partitions meet them as a T. `tests/test_revit.py` checks all of it
+on the job as shot (`revitJob(true)`).
+
+### The tidy-up (`cleanJob`, v20)
+
+Rooms are shot one at a time, so on a real house they do not land exactly:
+two rooms each bring their own copy of the wall between them, a fraction of
+an inch apart or a hair off square. Revit refuses overlapping walls, so
+`revitJob()` passes the job through `cleanJob(J)` before saving it:
+
+1. Walls less than 1 degree off square are squared, and face lines within 1"
+   of each other (also across floors) are put on one line.
+2. Walls on one floor that are the same real wall become one wall: same body,
+   faces up to 2" apart, or end to end within 14".
+3. Two rooms facing each other get one partition of the job's `intThk`. When
+   the gap is within 1" of `intThk` the wall sits in the middle and both rooms
+   give the same. Otherwise the side with more wall holds and the other room's
+   face moves.
+4. A run that is a partition for 2' or more and an outside wall for 2' or more
+   is split where the crossing wall meets it (L-shaped houses).
+5. Walls stack on the floor below, ends run to the crossing walls, corners are
+   rebuilt and openings move to the merged wall.
+
+Each tidied wall carries `merged`, `how` and `cleanup` (what moved and by how
+much), and the job gets `cleanup: {walls: [before, after], squared, merged,
+rehosted, moved, warnings}`, or `{failed}` when the tidy-up could not run (the
+job is then saved as shot). A job that is already tidy is never tidied again.
+Angled walls and `line` walls pass through untouched, so a house drawn at an
+angle is not tidied. A merged partition always takes `intThk`, even where the
+real wall is thicker; its `how` note says which side held.
+`tests/test_cleanup.py` checks it on a house with drift built in.
 
 The importer (`revit/FieldMeasureImport.cs`, rvt-mcp module
 `field_measure_import`): `FMImport.Build(doc, job, opt)` inside one transaction,
@@ -114,14 +146,37 @@ project made from a copy of the BRAND template (Revit cannot start a project
 from the template while that file is open). Every wall face landed on the shot
 line, doors hinged and swung as shot, room areas matched the app.
 
+What the first real house taught (2-floor house, 14 rooms, imported
+2026-12-02; the v20 importer was run on it again in a scratch project):
+
+- **Placement.** The template's sheet views are cropped around one zone of the
+  model, and a house built at the app's origin printed cut off. `FMImport.Place`
+  now reads every cropped plan, elevation and section that is on a sheet and
+  moves the whole house to the middle of the zone they all show (a whole foot
+  when that fits). `opt.place`: `"sheets"` (default), `"origin"`, or `[x, y]`
+  in inches. The report gives the move as `placedIn`. On the real house: 13'
+  east, 24' north, no view cut off. It does not touch the 3D views on the
+  cover or the layout of the bracing sheets; check those by eye.
+- **Existing stairs.** Revit refuses a run narrower, shallower or steeper than
+  its stair type allows. Such a stair now gets the type `Existing Stair - Field
+  Measure` (`opt.existingStairType`), a copy of the closest type with those
+  limits relaxed. A stair that still fails adds a note and the import goes on.
+- **Fixtures** that are not hosted on a wall are set to offset 0 from their
+  level. Revit had lifted them a full floor height.
+- **Tidy-up notes.** The report says how many walls were merged and squared
+  and which room faces moved 1/4" or more. Each tidied wall has the detail in
+  its Comments. A job from before v20 (no `cleanup`) gets a note to export it
+  again.
+- 0 Revit warnings, 27 walls from 42 as shot, 14 rooms, 33 openings.
+
 Defaults, each overridable in `opt`: outside 2x4 `Exterior - Vinyl Siding on
 3.5" Wood Stud`, 2x6 `Exterior - Wood Shingle on Wood Stud`, block `Generic -
 8" Masonry`; interior = closest partition type; window sill 36" and head 80"
 when not shot; wall tops at the template ceiling levels (`wallTopFromCeiling`
 uses the shot ceiling instead); room names upper case; fixtures per the
-`FixtureDefaults` table; field notes are listed, not placed. No real house has
-been imported yet. Still to do: the pyRevit button, and door kinds (pocket,
-bifold, sliding) in the app, which the importer already handles.
+`FixtureDefaults` table; field notes are listed, not placed. Still to do: the
+pyRevit button, and door kinds (pocket, bifold, sliding) in the app, which the
+importer already handles.
 
 ### Background (the plan as agreed)
 
